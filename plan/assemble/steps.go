@@ -327,6 +327,9 @@ func (a *assembler) posts(ctx context.Context, rep *work.Report) error {
 	} else if err := a.runItems(ctx, "posts", env); err != nil {
 		return err
 	}
+	if err := a.applyDevRecovery(ctx); err != nil {
+		return err
+	}
 	if err := a.verifyStageCheckpoint(ctx, "data", delta.PartData); err != nil {
 		return err
 	}
