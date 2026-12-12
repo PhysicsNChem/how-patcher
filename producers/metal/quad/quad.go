@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/lythka/hao/core/artifact"
 	"github.com/lythka/hao/core/work"
 	"github.com/lythka/hao/core/worker"
 	"github.com/lythka/hao/producers/edit/codesig"
@@ -52,16 +51,6 @@ var Stops = map[string]func(map[string]string) *work.Stop{
 	},
 }
 
-// Config is what the row is made from.
-type Config struct {
-	Store artifact.RowStore // the row, the worker's row, and what each must be
-	OCLP  string            // the row oclp_hardware
-	Work  string            // a folder of this user's on the row's volume
-
-	run     func(ctx context.Context, rep *work.Report, r Request, out string) (map[string]string, error) // tests: the files' sha256
-	reserve func(b []byte) ([]byte, error)
-}
-
 func wrapErr(ctx context.Context, errp *error) {
 	var s *work.Stop
 	if *errp != nil && ctx.Err() != nil {
@@ -83,54 +72,6 @@ func workerRunner(path, sha string) func(ctx context.Context, rep *work.Report, 
 		}
 		return sums, nil
 	}
-}
-
-// Make makes the row, or keeps it when it is whole.
-func Make(ctx context.Context, rep *work.Report, c Config) (err error) {
-	defer wrapErr(ctx, &err)
-	row, ok := c.Store.Find(Row)
-	if !ok {
-		return fmt.Errorf("hao's files have no row %s", Row)
-	}
-	if row.Check(ctx, nil) == nil {
-		rep.Keep()
-		return nil
-	}
-	if c.run == nil {
-		w, ok := c.Store.Find(WorkerRow)
-		if !ok || len(w.SHA256()) != 64 {
-			return fmt.Errorf("hao's files have no checksum for %s", WorkerRow)
-		}
-		c.run = workerRunner(w.Path(), w.SHA256())
-	}
-	dir, err := os.MkdirTemp(c.Work, "quad-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(dir)
-	stage := filepath.Join(dir, "row")
-	if err := os.Mkdir(stage, 0o755); err != nil {
-		return err
-	}
-	if err := stageWith(ctx, rep, c.OCLP, stage, c.run, c.reserve); err != nil {
-		return err
-	}
-	staged := row.At(stage)
-	if err := staged.Check(ctx, nil); err != nil {
-		return &work.Stop{What: what + " did not come out as this release expects", Why: "a checksum is different", Left: "nothing was put in place",
-			Do: []string{"Start again. If it happens again, send a report: it is a fault in hao."}, Err: err}
-	}
-	// what is at the row's place is not the row (it did not check): the producer's folder replaces it, as there
-	if err := errors.Join(os.RemoveAll(row.Path()), os.MkdirAll(filepath.Dir(row.Path()), 0o755)); err != nil {
-		return err
-	}
-	if err := os.Rename(stage, row.Path()); err != nil {
-		return err
-	}
-	if rep != nil {
-		rep.Note("assembled, repaired, signed and checked")
-	}
-	return nil
 }
 
 // Stage builds the HD 4000 quad GPU runtime + signed iCBE.dylib + SHA256SUMS into stageDir

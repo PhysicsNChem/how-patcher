@@ -17,7 +17,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/lythka/hao/core/artifact"
 	"github.com/lythka/hao/core/work"
 	"github.com/lythka/hao/core/worker"
 	"github.com/lythka/hao/producers/inputs/apple27"
@@ -44,55 +43,6 @@ var rewrites = [][2]string{
         tensor<uint8, [4, 480, 480]> img_input_tensor_raw = transpose(x=diagnostic_bgra_hwc, perm=diagnostic_bgra_perm);`},
 }
 
-// Config is what the row is completed from.
-type Config struct {
-	Store  artifact.RowStore // where the row is and what it must be
-	System string            // macOS 27's System image: filesystem.dmg of golden_gate_userspace
-	Repair worker.Worker     // the shader-repair worker: shaderrepair.New; what it must make is set here
-	Work      string // a folder of this user's on the row's volume
-	RunWorker func(ctx context.Context, rep *work.Report, w worker.Worker, req any, out string) (*worker.Result, error)
-
-	mount  func(ctx context.Context, rep *work.Report, dir, image string, fn func(*os.Root) error, options ...string) error // tests
-	repair func(ctx context.Context, rep *work.Report, source, out, want string) error
-}
-
-// Make completes the row, or keeps it when it is whole. Each part takes its place only when it is what the row pins.
-func Make(ctx context.Context, rep *work.Report, c Config) (err error) {
-	defer wrapErr(ctx, &err)
-	if c.mount == nil {
-		c.mount = apple27.Mounted
-	}
-	if c.repair == nil {
-		c.repair = c.run
-	}
-	row, ok := c.Store.Find(Row)
-	if !ok {
-		return fmt.Errorf("hao's files have no row %s", Row)
-	}
-	if row.Check(ctx, nil) == nil {
-		rep.Keep()
-		return nil
-	}
-	stageDir, err := os.MkdirTemp(c.Work, "live-text-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(stageDir)
-	err = c.mount(ctx, rep, c.Work, c.System, func(sys *os.Root) error { // beside stageDir: removing stageDir never reaches into it
-		return stageFromSystemWith(ctx, rep, row.Path(), sys, c.repair, stageDir)
-	})
-	if err != nil {
-		return err
-	}
-	for _, rel := range []string{"runtime/MPSNDArray.metallib", "runtime/detector"} {
-		if err := row.Complete(rel, filepath.Join(stageDir, filepath.FromSlash(rel))); err != nil {
-			return err
-		}
-	}
-	rep.Note("repaired, rewritten and checked")
-	return nil
-}
-
 // StageFromSystem repairs MPSNDArray.metallib and rewrites the TextRecognition detector from a
 // read-only mounted System root and partial rowDir strictly into stageDir.
 func StageFromSystem(
@@ -104,8 +54,9 @@ func StageFromSystem(
 	runWorker func(ctx context.Context, rep *work.Report, w worker.Worker, req any, out string) (*worker.Result, error),
 	stageDir string,
 ) error {
-	c := Config{Repair: w, RunWorker: runWorker}
-	return stageFromSystemWith(ctx, rep, rowDir, sys, c.run, stageDir)
+	return stageFromSystemWith(ctx, rep, rowDir, sys, func(ctx context.Context, rep *work.Report, source, out, want string) error {
+		return runRepair(ctx, rep, w, runWorker, source, out, want)
+	}, stageDir)
 }
 
 func wrapErr(ctx context.Context, errp *error) {
@@ -187,8 +138,8 @@ func stageFromSystemWith(
 	return os.Rename(libSrc, filepath.Join(rtDir, "MPSNDArray.metallib"))
 }
 
-// run has the shader-repair worker repair SOURCE's legacy synchronization into OUT/MPSNDArray.metallib, which must be WANT.
-func (c Config) run(ctx context.Context, rep *work.Report, source, out, want string) error {
+// runRepair has the shader-repair worker repair SOURCE's legacy synchronization into OUT/MPSNDArray.metallib, which must be WANT.
+func runRepair(ctx context.Context, rep *work.Report, w worker.Worker, runWorker func(context.Context, *work.Report, worker.Worker, any, string) (*worker.Result, error), source, out, want string) error {
 	type repairLibrary struct {
 		Source  string `json:"source"`
 		Path    string `json:"path"`
@@ -197,12 +148,11 @@ func (c Config) run(ctx context.Context, rep *work.Report, source, out, want str
 	type repairRequest struct {
 		Libraries []repairLibrary `json:"libraries"`
 	}
-	w := c.Repair
 	w.Want = map[string]string{"MPSNDArray.metallib": want}
 	lib := repairLibrary{Source: source, Path: "MPSNDArray.metallib", Profile: "legacy-sync"}
 	req := repairRequest{Libraries: []repairLibrary{lib}}
-	if c.RunWorker != nil {
-		_, err := c.RunWorker(ctx, rep, w, req, out)
+	if runWorker != nil {
+		_, err := runWorker(ctx, rep, w, req, out)
 		return err
 	}
 	_, err := w.Run(ctx, rep, req, out)

@@ -14,7 +14,6 @@ import (
 	"path"
 	"path/filepath"
 
-	"github.com/lythka/hao/core/artifact"
 	"github.com/lythka/hao/core/work"
 	"github.com/lythka/hao/producers/edit/codesig"
 	"github.com/lythka/hao/producers/inputs/apple27"
@@ -33,13 +32,6 @@ const (
 var inputs = [][2]string{{"service/MTLCompilerService", "MacOS/MTLCompilerService"}, {"service/Info.plist", "Info.plist"},
 	{"service/CodeResources", "_CodeSignature/CodeResources"}}
 
-// Config is what the row is completed from.
-type Config struct {
-	Store artifact.RowStore // where the row is and what it must be
-	OCLP  string            // the row oclp_hardware: OCLP's payload, the service among it
-	Work  string            // a folder of this user's on the row's volume
-}
-
 func wrapErr(ctx context.Context, errp *error) {
 	var s *work.Stop
 	if *errp != nil && ctx.Err() != nil {
@@ -47,36 +39,6 @@ func wrapErr(ctx context.Context, errp *error) {
 	} else if *errp != nil && !errors.As(*errp, &s) {
 		*errp = apple27.Failed(what+" could not be made", *errp)
 	}
-}
-
-// Make completes the row, or keeps it when it is whole. The service takes its place only when it is what the row's
-// build.json pins.
-func Make(ctx context.Context, rep *work.Report, c Config) (err error) {
-	defer wrapErr(ctx, &err)
-	row, ok := c.Store.Find(Row)
-	if !ok {
-		return fmt.Errorf("hao's files have no row %s", Row)
-	}
-	if row.Check(ctx, nil) == nil {
-		rep.Keep()
-		return nil
-	}
-	stageDir, err := os.MkdirTemp(c.Work, "service-stage-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(stageDir)
-	rel, err := Stage(ctx, rep, row.Path(), c.OCLP, stageDir)
-	if err != nil {
-		return err
-	}
-	if err = row.Complete(rel, filepath.Join(stageDir, rel)); err != nil {
-		return err
-	}
-	if rep != nil {
-		rep.Note("made, signed and checked")
-	}
-	return nil
 }
 
 // Stage builds, signs, and pins MTLCompilerService from read-only rowDir and oclpDir into stageDir,

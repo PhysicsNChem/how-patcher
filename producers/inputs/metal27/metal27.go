@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/lythka/hao/core/artifact"
 	"github.com/lythka/hao/core/work"
 	"github.com/lythka/hao/producers/edit/codesig"
 	"github.com/lythka/hao/producers/inputs/apple27"
@@ -32,54 +31,6 @@ const (
 	what = "macOS 27's Metal for the HD 4000"
 	redo = "Start again. If it happens again, send a report: it is a fault in hao."
 )
-
-// Config is what the row is completed from.
-type Config struct {
-	Top     string            // the hao tree: its pins file says what is cut and made
-	Store   artifact.RowStore // where the row is and what it must be
-	Rosetta string            // macOS 27's Rosetta image: rosetta.dmg of golden_gate_userspace
-	Work    string            // a folder of this user's on the row's volume
-
-	mount func(ctx context.Context, rep *work.Report, dir, image string, fn func(*os.Root) error, options ...string) error // tests
-	cut   func(ctx context.Context, dir, image string) (uuid string, data []byte, r *dsc.Report, err error)
-}
-
-// Make completes the row, or keeps it when it is whole. Each file takes its place only when it is what the pins say.
-func Make(ctx context.Context, rep *work.Report, c Config) (err error) {
-	defer wrapErr(ctx, &err)
-	if c.mount == nil {
-		c.mount = apple27.Mounted
-	}
-	if c.cut == nil {
-		c.cut = cut
-	}
-	row, ok := c.Store.Find(Row)
-	if !ok {
-		return fmt.Errorf("hao's files have no row %s", Row)
-	}
-	if row.Check(ctx, nil) == nil {
-		rep.Keep()
-		return nil
-	}
-	stageDir, err := os.MkdirTemp(c.Work, "metal27-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(stageDir)
-	err = c.mount(ctx, rep, c.Work, c.Rosetta, func(root *os.Root) error { // beside stageDir: removing stageDir never reaches into it
-		return stageFromRosettaWith(ctx, rep, c.Top, root, c.cut, stageDir)
-	})
-	if err != nil {
-		return err
-	}
-	for _, rel := range []string{report, metal} {
-		if err := row.Complete(rel, filepath.Join(stageDir, filepath.FromSlash(rel))); err != nil {
-			return err
-		}
-	}
-	rep.Note("cut, signed and checked")
-	return nil
-}
 
 // StageFromRosetta cuts, signs, pins, and stages Metal27 and its extraction report from a
 // read-only repo root and mounted Rosetta root strictly into stageDir.

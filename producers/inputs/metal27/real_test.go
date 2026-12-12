@@ -9,33 +9,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lythka/hao/core/artifact"
 	"github.com/lythka/hao/core/work"
 	"github.com/lythka/hao/core/worker/workertest"
+	"github.com/lythka/hao/producers/inputs/apple27"
 )
 
-// TestTheRealRow completes the row from macOS 27's real Rosetta image. HAO_PARTS_TOP is a hao tree whose store holds the
-// row as a release places it (without Metal27 and its report); HAO_PARTS_IMAGES holds rosetta.dmg, a copy of the row
-// golden_gate_userspace's own. Then the row is what hao's row says, and a second run keeps it.
 func TestTheRealRow(t *testing.T) {
 	top, images := os.Getenv("HAO_PARTS_TOP"), os.Getenv("HAO_PARTS_IMAGES")
 	if top == "" || images == "" {
 		t.Skip("HAO_PARTS_TOP or HAO_PARTS_IMAGES is not set")
 	}
-	store, err := artifact.OpenPinStore(top, "mbp92-26B131")
-	if err != nil {
-		t.Fatal(err)
-	}
-	row, _ := store.Find(Row)
-	if row.Check(context.Background(), nil) == nil {
-		t.Fatalf("%s is whole already: place it again", row.Path())
-	}
-	dir, err := os.MkdirTemp(filepath.Join(top, "store"), "work-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(dir)
-	// a Metal that is not the one the pins name is not put in place, and neither is its report
 	other := t.TempDir()
 	b, err := os.ReadFile(filepath.Join(top, pins))
 	if err == nil {
@@ -47,30 +30,27 @@ func TestTheRealRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"another Metal", "made", "kept"} {
+	for _, tc := range []struct {
+		name string
+		repo string
+		bad  bool
+	}{{"another Metal", other, true}, {"staged", top, false}} {
 		start := time.Now()
+		stage := t.TempDir()
 		_, err := workertest.Step(context.Background(), func(ctx context.Context, rep *work.Report) error {
-			c := Config{Top: top, Store: store, Rosetta: filepath.Join(images, "rosetta.dmg"), Work: dir}
-			if want == "another Metal" {
-				c.Top = other
-			}
-			return Make(ctx, rep, c)
+			return apple27.Mounted(ctx, rep, t.TempDir(), filepath.Join(images, "rosetta.dmg"), func(root *os.Root) error {
+				return StageFromRosetta(ctx, rep, tc.repo, root, stage)
+			})
 		})
-		t.Logf("%s in %.2f s", want, time.Since(start).Seconds())
-		if want == "another Metal" {
-			if _, there := os.Stat(filepath.Join(row.Path(), report)); err == nil || !strings.Contains(err.Error(), "the checksum of Metal is") || there == nil {
+		t.Logf("%s in %.2f s", tc.name, time.Since(start).Seconds())
+		if tc.bad {
+			if err == nil || !strings.Contains(err.Error(), "the checksum of Metal is") {
 				t.Fatalf("another Metal: %v", err)
 			}
 			continue
 		}
 		if err != nil {
 			t.Fatal(err)
-		}
-		if err := row.Check(context.Background(), nil); err != nil {
-			t.Fatal(err)
-		}
-		if left, _ := os.ReadDir(dir); len(left) > 0 {
-			t.Errorf("left in the work folder: %v", left)
 		}
 	}
 }
