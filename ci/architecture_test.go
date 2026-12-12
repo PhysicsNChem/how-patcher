@@ -56,32 +56,31 @@ func isStdlibImport(imp string) bool {
 	return !strings.Contains(first, ".")
 }
 
-// TestAllGoFilesClassifiedAndRespectLayerMatrix checks EVERY .go file in the
-// repository — including *_test.go and build-tagged / platform-specific files —
-// against the layer import matrix and rejects any unclassified package.
-func TestAllGoFilesClassifiedAndRespectLayerMatrix(t *testing.T) {
-	root, err := filepath.Abs("..")
-	if err != nil {
-		t.Fatal(err)
-	}
+// repoSkipRelDirs lists top-level non-Go or vendored directories excluded by
+// repository-relative path (never by basename, so nested packages such as
+// producers/runtime/ or plan/build/ are always checked).
+var repoSkipRelDirs = map[string]bool{
+	".git":        true,
+	".gocache":    true,
+	"store":       true,
+	"build":       true,
+	"runtime":     true,
+	"third_party": true,
+}
+
+func checkLayerMatrix(root string) (checked, runtimeChecked int, errs []string) {
 	fset := token.NewFileSet()
-	checked := 0
-
-	skipDirs := map[string]bool{
-		".git":     true,
-		".gocache": true,
-		"store":    true,
-		"build":    true,
-		"testdata": true,
-		"runtime":  true,
-	}
-
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, werr error) error {
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, werr error) error {
 		if werr != nil {
 			return werr
 		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		relSlash := filepath.ToSlash(rel)
 		if d.IsDir() {
-			if skipDirs[d.Name()] {
+			if repoSkipRelDirs[relSlash] || d.Name() == "testdata" {
 				return filepath.SkipDir
 			}
 			return nil
@@ -89,21 +88,19 @@ func TestAllGoFilesClassifiedAndRespectLayerMatrix(t *testing.T) {
 		if !strings.HasSuffix(d.Name(), ".go") {
 			return nil
 		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		relSlash := filepath.ToSlash(rel)
 		layer, sub, ok := classifyRelPath(relSlash)
 		if !ok {
-			t.Errorf("unclassified Go file %s: every Go package must belong to core, disk, producers, plan, screens, cmd, internal/{register,genstamp}, or ci", relSlash)
+			errs = append(errs, "unclassified Go file "+relSlash+": every Go package must belong to core, disk, producers, plan, screens, cmd, internal/{register,genstamp}, or ci")
 			return nil
 		}
 		checked++
+		if strings.HasPrefix(relSlash, "producers/runtime/") {
+			runtimeChecked++
+		}
 
 		file, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
 		if err != nil {
-			t.Errorf("parse %s: %v", relSlash, err)
+			errs = append(errs, "parse "+relSlash+": "+err.Error())
 			return nil
 		}
 		for _, impSpec := range file.Imports {
@@ -114,20 +111,20 @@ func TestAllGoFilesClassifiedAndRespectLayerMatrix(t *testing.T) {
 
 			// internal/register may ONLY be imported by cmd/ and ci/.
 			if imp == repoModulePrefix+"/internal/register" && layer != "cmd" && layer != "ci" {
-				t.Errorf("%s: forbidden import of %s (only cmd/ and ci/ may wire producers)", relSlash, imp)
+				errs = append(errs, relSlash+": forbidden import of "+imp+" (only cmd/ and ci/ may wire producers)")
 				continue
 			}
 
 			switch layer {
 			case "core":
 				if !isStdlibImport(imp) && !strings.HasPrefix(imp, repoModulePrefix+"/core/") && imp != repoModulePrefix+"/core" {
-					t.Errorf("%s (core): forbidden import %q (core must depend only on core + Go stdlib)", relSlash, imp)
+					errs = append(errs, relSlash+" (core): forbidden import "+strconv.Quote(imp)+" (core must depend only on core + Go stdlib)")
 				}
 			case "disk":
 				if isRepoImport(imp) &&
 					!strings.HasPrefix(imp, repoModulePrefix+"/disk/") && imp != repoModulePrefix+"/disk" &&
 					!strings.HasPrefix(imp, repoModulePrefix+"/core/") && imp != repoModulePrefix+"/core" {
-					t.Errorf("%s (disk): forbidden repo import %q (disk may import only disk + core)", relSlash, imp)
+					errs = append(errs, relSlash+" (disk): forbidden repo import "+strconv.Quote(imp)+" (disk may import only disk + core)")
 				}
 			case "producers":
 				if isRepoImport(imp) {
@@ -136,14 +133,14 @@ func TestAllGoFilesClassifiedAndRespectLayerMatrix(t *testing.T) {
 					}
 					const pfx = repoModulePrefix + "/producers/"
 					if !strings.HasPrefix(imp, pfx) {
-						t.Errorf("%s (producers): forbidden repo import %q (producers may import only core + same producer family)", relSlash, imp)
+						errs = append(errs, relSlash+" (producers): forbidden repo import "+strconv.Quote(imp)+" (producers may import only core + same producer family)")
 						continue
 					}
 					srcFamily := strings.SplitN(sub, "/", 2)[0]
 					dstRel := strings.TrimPrefix(imp, pfx)
 					dstFamily := strings.SplitN(dstRel, "/", 2)[0]
 					if dstFamily != srcFamily && dstRel != "edit/codesig" {
-						t.Errorf("%s (producers): forbidden cross-family producer import %s -> %s", relSlash, srcFamily, dstRel)
+						errs = append(errs, relSlash+" (producers): forbidden cross-family producer import "+srcFamily+" -> "+dstRel)
 					}
 				}
 			case "plan":
@@ -151,7 +148,7 @@ func TestAllGoFilesClassifiedAndRespectLayerMatrix(t *testing.T) {
 					!strings.HasPrefix(imp, repoModulePrefix+"/plan/") && imp != repoModulePrefix+"/plan" &&
 					!strings.HasPrefix(imp, repoModulePrefix+"/core/") && imp != repoModulePrefix+"/core" &&
 					!strings.HasPrefix(imp, repoModulePrefix+"/disk/") && imp != repoModulePrefix+"/disk" {
-					t.Errorf("%s (plan): forbidden repo import %q (plan may import only plan + core + disk)", relSlash, imp)
+					errs = append(errs, relSlash+" (plan): forbidden repo import "+strconv.Quote(imp)+" (plan may import only plan + core + disk)")
 				}
 			case "screens":
 				if isRepoImport(imp) {
@@ -162,35 +159,50 @@ func TestAllGoFilesClassifiedAndRespectLayerMatrix(t *testing.T) {
 					if narrowScreensPlanAPI[imp] {
 						continue
 					}
-					t.Errorf("%s (screens): forbidden repo import %q (screens may import only screens, core, and narrow plan API: plan/jobs, plan/sys, plan/trust)", relSlash, imp)
+					errs = append(errs, relSlash+" (screens): forbidden repo import "+strconv.Quote(imp)+" (screens may import only screens, core, and narrow plan API: plan/jobs, plan/sys, plan/trust)")
 				}
 			case "cmd":
 				if strings.HasPrefix(imp, repoModulePrefix+"/producers/") {
-					t.Errorf("%s (cmd): forbidden direct producer import %q (cmd is wiring only; use internal/register)", relSlash, imp)
+					errs = append(errs, relSlash+" (cmd): forbidden direct producer import "+strconv.Quote(imp)+" (cmd is wiring only; use internal/register)")
 				}
 			case "internal/genstamp":
 				if !isStdlibImport(imp) {
-					t.Errorf("%s (internal/genstamp): forbidden non-stdlib import %q", relSlash, imp)
+					errs = append(errs, relSlash+" (internal/genstamp): forbidden non-stdlib import "+strconv.Quote(imp))
 				}
 			}
 		}
 		return nil
 	})
 	if err != nil {
-		t.Fatalf("walk repo: %v", err)
+		errs = append(errs, "walk repo: "+err.Error())
 	}
-	if checked < 100 {
-		t.Fatalf("expected to classify and check >100 Go files, only saw %d", checked)
+	return checked, runtimeChecked, errs
+}
+
+// TestAllGoFilesClassifiedAndRespectLayerMatrix checks EVERY .go file in the
+// repository — including *_test.go, producers/runtime/*, and build-tagged files —
+// against the layer import matrix and rejects any unclassified package.
+func TestAllGoFilesClassifiedAndRespectLayerMatrix(t *testing.T) {
+	root, err := filepath.Abs("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked, runtimeChecked, errs := checkLayerMatrix(root)
+	for _, msg := range errs {
+		t.Error(msg)
+	}
+	if checked < 500 {
+		t.Fatalf("expected to classify and check >500 Go files, only saw %d", checked)
+	}
+	if runtimeChecked < 30 {
+		t.Fatalf("expected producers/runtime/ to be checked (>30 files), only saw %d", runtimeChecked)
 	}
 }
 
-// TestNoProducerRegistryDispatch enforces that NO producer package calls
-// producer.Default() to dispatch another producer through the global registry.
-// Plan exclusively owns composition and producer dependencies.
-func TestNoProducerRegistryDispatch(t *testing.T) {
-	producersRoot := filepath.Join("..", "producers")
+func checkNoProducerRegistryDispatch(root string) []string {
+	producersRoot := filepath.Join(root, "producers")
 	fset := token.NewFileSet()
-
+	var errs []string
 	err := filepath.WalkDir(producersRoot, func(path string, d fs.DirEntry, werr error) error {
 		if werr != nil {
 			return werr
@@ -233,14 +245,28 @@ func TestNoProducerRegistryDispatch(t *testing.T) {
 			}
 			if producerAliases[id.Name] && sel.Sel.Name == "Default" {
 				pos := fset.Position(sel.Pos())
-				t.Errorf("producers/%s:%d: forbidden producer.Default() call inside producer package (plan owns composition)", filepath.ToSlash(rel), pos.Line)
+				errs = append(errs, "producers/"+filepath.ToSlash(rel)+":"+strconv.Itoa(pos.Line)+": forbidden producer.Default() call inside producer package (plan owns composition)")
 			}
 			return true
 		})
 		return nil
 	})
 	if err != nil {
-		t.Fatalf("walk producers/: %v", err)
+		errs = append(errs, "walk producers/: "+err.Error())
+	}
+	return errs
+}
+
+// TestNoProducerRegistryDispatch enforces that NO producer package calls
+// producer.Default() to dispatch another producer through the global registry.
+// Plan exclusively owns composition and producer dependencies.
+func TestNoProducerRegistryDispatch(t *testing.T) {
+	root, err := filepath.Abs("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, msg := range checkNoProducerRegistryDispatch(root) {
+		t.Error(msg)
 	}
 }
 
@@ -393,167 +419,273 @@ func TestAllWorkspaceModulesBuildStandaloneWithGoWorkOff(t *testing.T) {
 	}
 }
 
-// TestTransitionalExceptionLedger explicitly tracks every remaining transitional
-// exception from Steps 1–5. It FAILS if:
-//   - ANY new exception is introduced (prohibits growth), OR
-//   - ANY listed exception has already been fixed (prohibits stale entries so
-//     the ledger shrinks monotonically to zero as Steps 6–8 land).
-func TestTransitionalExceptionLedger(t *testing.T) {
+func checkNonPureInProcessProducers(reg *producer.Registry) []string {
+	var errs []string
+	for _, sp := range reg.All() {
+		if sp.Kind == producer.KindHelper || sp.Pure {
+			continue
+		}
+		errs = append(errs, "non-pure producer "+strconv.Quote(sp.Name)+" registered: all in-process producers must be Pure: true")
+	}
+	return errs
+}
+
+func checkProducersDirectDiskTools(root string) []string {
+	var errs []string
+	fset := token.NewFileSet()
+	err := filepath.WalkDir(filepath.Join(root, "producers"), func(path string, d fs.DirEntry, werr error) error {
+		if werr != nil {
+			return werr
+		}
+		if d.IsDir() {
+			if d.Name() == "testdata" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(d.Name(), ".go") || strings.HasSuffix(d.Name(), "_test.go") {
+			return nil
+		}
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return err
+		}
+		found := false
+		ast.Inspect(file, func(n ast.Node) bool {
+			lit, ok := n.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return true
+			}
+			s, err := strconv.Unquote(lit.Value)
+			if err != nil {
+				return true
+			}
+			if strings.Contains(s, "hdiutil") || strings.Contains(s, "diskutil") {
+				found = true
+				return false
+			}
+			return true
+		})
+		if found {
+			rel, _ := filepath.Rel(root, path)
+			errs = append(errs, "producer file "+filepath.ToSlash(rel)+" invokes hdiutil/diskutil directly (disk exclusively owns mounting/mutation)")
+		}
+		return nil
+	})
+	if err != nil {
+		errs = append(errs, "walk producers/: "+err.Error())
+	}
+	return errs
+}
+
+var forbiddenPlanTokens = []string{
+	"MacBookPro9,2",
+	"26B131",
+	"darwin27-kernel",
+	"hao-opencore",
+	"gen-icons",
+	"gen-seeds",
+	"gen-shaders",
+	"golden-gate-userspace",
+}
+
+func checkHardcodedPlanLiterals(root string) []string {
+	var errs []string
+	fset := token.NewFileSet()
+	err := filepath.WalkDir(filepath.Join(root, "plan"), func(path string, d fs.DirEntry, werr error) error {
+		if werr != nil {
+			return werr
+		}
+		if d.IsDir() {
+			if d.Name() == "testdata" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(d.Name(), ".go") || strings.HasSuffix(d.Name(), "_test.go") {
+			return nil
+		}
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return err
+		}
+		var hits []string
+		ast.Inspect(file, func(n ast.Node) bool {
+			lit, ok := n.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return true
+			}
+			s, err := strconv.Unquote(lit.Value)
+			if err != nil {
+				return true
+			}
+			for _, tok := range forbiddenPlanTokens {
+				if strings.Contains(s, tok) {
+					hits = append(hits, tok)
+				}
+			}
+			return true
+		})
+		if len(hits) > 0 {
+			slices.Sort(hits)
+			hits = slices.Compact(hits)
+			rel, _ := filepath.Rel(root, path)
+			errs = append(errs, "hardcoded recipe/model/build literal in "+filepath.ToSlash(rel)+" ("+strings.Join(hits, ", ")+"): engine code must stay profile/recipe-agnostic")
+		}
+		return nil
+	})
+	if err != nil {
+		errs = append(errs, "walk plan/: "+err.Error())
+	}
+	return errs
+}
+
+// TestStructuralInvariantsZeroExceptions enforces zero structural exceptions across
+// producer purity, direct disk tool avoidance, and recipe/model-agnostic plan code.
+func TestStructuralInvariantsZeroExceptions(t *testing.T) {
 	root, err := filepath.Abs("..")
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	// (A) Legacy non-pure in-process producers (must shrink to 0; every NEW
-	// in-process producer MUST set Spec.Pure = true!).
 	t.Run("NonPureInProcessProducers", func(t *testing.T) {
-		allowedLegacyNonPure := map[string]bool{}
-		seen := map[string]bool{}
-		for _, sp := range producer.Default().All() {
-			if sp.Kind == producer.KindHelper || sp.Pure {
-				continue
-			}
-			seen[sp.Name] = true
-			if !allowedLegacyNonPure[sp.Name] {
-				t.Errorf("NEW non-pure producer %q registered! All new in-process producers must be Pure: true (read-only Views + StageDir + Delta)", sp.Name)
-			}
-		}
-		for name := range allowedLegacyNonPure {
-			if !seen[name] {
-				t.Errorf("stale transitional exception %q in allowedLegacyNonPure: remove it from the ledger!", name)
-			}
+		for _, msg := range checkNonPureInProcessProducers(producer.Default()) {
+			t.Error(msg)
 		}
 	})
-
-	// (B) Producers must NEVER invoke hdiutil/diskutil directly: disk exclusively
-	// owns mounting, raw image creation, ownership, and APFS sealing.
 	t.Run("ProducersDirectDiskTools", func(t *testing.T) {
-		allowedDiskToolFiles := map[string]bool{}
-		seen := map[string]bool{}
-		fset := token.NewFileSet()
-		err := filepath.WalkDir(filepath.Join(root, "producers"), func(path string, d fs.DirEntry, werr error) error {
-			if werr != nil {
-				return werr
-			}
-			if d.IsDir() {
-				if d.Name() == "testdata" {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if !strings.HasSuffix(d.Name(), ".go") || strings.HasSuffix(d.Name(), "_test.go") {
-				return nil
-			}
-			file, err := parser.ParseFile(fset, path, nil, 0)
-			if err != nil {
-				return err
-			}
-			found := false
-			ast.Inspect(file, func(n ast.Node) bool {
-				lit, ok := n.(*ast.BasicLit)
-				if !ok || lit.Kind != token.STRING {
-					return true
-				}
-				s, err := strconv.Unquote(lit.Value)
-				if err != nil {
-					return true
-				}
-				if strings.Contains(s, "hdiutil") || strings.Contains(s, "diskutil") {
-					found = true
-					return false
-				}
-				return true
-			})
-			if found {
-				rel, _ := filepath.Rel(root, path)
-				rel = filepath.ToSlash(rel)
-				seen[rel] = true
-				if !allowedDiskToolFiles[rel] {
-					t.Errorf("NEW producer file %s invokes hdiutil/diskutil directly (disk exclusively owns mounting/mutation)", rel)
-				}
-			}
-			return nil
-		})
-		if err != nil {
+		for _, msg := range checkProducersDirectDiskTools(root) {
+			t.Error(msg)
+		}
+	})
+	t.Run("NoHardcodedRecipeDispatchInPlan", func(t *testing.T) {
+		for _, msg := range checkHardcodedPlanLiterals(root) {
+			t.Error(msg)
+		}
+	})
+}
+
+// TestArchitectureNegativeControls proves every structural invariant genuinely FAILS
+// when violated — including inside producers/runtime/ and nested directories named
+// build/ or store/.
+func TestArchitectureNegativeControls(t *testing.T) {
+	write := func(t *testing.T, root, rel, src string) {
+		t.Helper()
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		for rel := range allowedDiskToolFiles {
-			if !seen[rel] {
-				t.Errorf("stale transitional exception %s in allowedDiskToolFiles: remove it from the ledger!", rel)
-			}
+		if err := os.WriteFile(full, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("ForbiddenImportInsideProducersRuntime", func(t *testing.T) {
+		tmp := t.TempDir()
+		write(t, tmp, "producers/runtime/evil/evil.go",
+			"package evil\nimport _ \"github.com/lythka/hao/plan/assemble\"\n")
+		_, rtChecked, errs := checkLayerMatrix(tmp)
+		if rtChecked != 1 {
+			t.Fatalf("expected producers/runtime file to be checked, got runtimeChecked=%d", rtChecked)
+		}
+		if len(errs) == 0 {
+			t.Fatal("negative control FAILED: forbidden import inside producers/runtime was not caught")
 		}
 	})
 
-	// (C) Hardcoded recipe/model/build string literals are forbidden across all of plan/.
-	t.Run("LegacyHardcodedRecipeDispatchInPlan", func(t *testing.T) {
-		allowedLegacyPlanFiles := map[string]bool{}
-		forbiddenTokens := []string{
-			"MacBookPro9,2",
-			"26B131",
-			"darwin27-kernel",
-			"hao-opencore",
-			"gen-icons",
-			"gen-seeds",
-			"gen-shaders",
-			"golden-gate-userspace",
-		}
-		seen := map[string]bool{}
-		fset := token.NewFileSet()
-		err := filepath.WalkDir(filepath.Join(root, "plan"), func(path string, d fs.DirEntry, werr error) error {
-			if werr != nil {
-				return werr
-			}
-			if d.IsDir() {
-				if d.Name() == "testdata" {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if !strings.HasSuffix(d.Name(), ".go") || strings.HasSuffix(d.Name(), "_test.go") {
-				return nil
-			}
-			file, err := parser.ParseFile(fset, path, nil, 0)
-			if err != nil {
-				return err
-			}
-			var hits []string
-			ast.Inspect(file, func(n ast.Node) bool {
-				lit, ok := n.(*ast.BasicLit)
-				if !ok || lit.Kind != token.STRING {
-					return true
-				}
-				s, err := strconv.Unquote(lit.Value)
-				if err != nil {
-					return true
-				}
-				for _, tok := range forbiddenTokens {
-					if strings.Contains(s, tok) {
-						hits = append(hits, tok)
-					}
-				}
-				return true
-			})
-			if len(hits) > 0 {
-				slices.Sort(hits)
-				hits = slices.Compact(hits)
-				rel, _ := filepath.Rel(root, path)
-				rel = filepath.ToSlash(rel)
-				seen[rel] = true
-				if !allowedLegacyPlanFiles[rel] {
-					t.Errorf("NEW hardcoded recipe/model/build literal in %s (%v): engine code must stay profile/recipe-agnostic", rel, hits)
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		for rel := range allowedLegacyPlanFiles {
-			if !seen[rel] {
-				t.Errorf("stale transitional exception %s in allowedLegacyPlanFiles: remove it from the ledger!", rel)
-			}
+	t.Run("CrossFamilyImportInsideProducersRuntime", func(t *testing.T) {
+		tmp := t.TempDir()
+		write(t, tmp, "producers/runtime/evil/evil.go",
+			"package evil\nimport _ \"github.com/lythka/hao/producers/kernel\"\n")
+		_, _, errs := checkLayerMatrix(tmp)
+		if len(errs) == 0 {
+			t.Fatal("negative control FAILED: cross-family import inside producers/runtime was not caught")
 		}
 	})
+
+	t.Run("ForbiddenImportInsideNestedBuildOrStoreDir", func(t *testing.T) {
+		tmp := t.TempDir()
+		write(t, tmp, "plan/build/evil.go",
+			"package build\nimport _ \"github.com/lythka/hao/producers/kernel\"\n")
+		write(t, tmp, "core/store/evil.go",
+			"package store\nimport _ \"github.com/lythka/hao/disk/vol\"\n")
+		_, _, errs := checkLayerMatrix(tmp)
+		if len(errs) < 2 {
+			t.Fatalf("negative control FAILED: expected 2 errors in nested build/store dirs, got %v", errs)
+		}
+	})
+
+	t.Run("RegistryDispatchInsideProducersRuntime", func(t *testing.T) {
+		tmp := t.TempDir()
+		write(t, tmp, "producers/runtime/evil/evil.go",
+			"package evil\nimport \"github.com/lythka/hao/core/producer\"\nfunc f() { _ = producer.Default() }\n")
+		if errs := checkNoProducerRegistryDispatch(tmp); len(errs) == 0 {
+			t.Fatal("negative control FAILED: producer.Default() inside producers/runtime was not caught")
+		}
+	})
+
+	t.Run("DirectDiskToolInsideProducersRuntime", func(t *testing.T) {
+		tmp := t.TempDir()
+		write(t, tmp, "producers/runtime/evil/evil.go",
+			"package evil\nvar tool = \"hdiutil\"\n")
+		if errs := checkProducersDirectDiskTools(tmp); len(errs) == 0 {
+			t.Fatal("negative control FAILED: direct hdiutil inside producers/runtime was not caught")
+		}
+	})
+
+	t.Run("HardcodedRecipeInPlan", func(t *testing.T) {
+		tmp := t.TempDir()
+		write(t, tmp, "plan/evil/evil.go",
+			"package evil\nvar m = \"MacBookPro9,2\"\n")
+		if errs := checkHardcodedPlanLiterals(tmp); len(errs) == 0 {
+			t.Fatal("negative control FAILED: hardcoded model literal in plan/ was not caught")
+		}
+	})
+
+	t.Run("NonPureInProcessProducer", func(t *testing.T) {
+		reg := producer.NewRegistry()
+		reg.MustRegister(producer.NewFunc(producer.Spec{Name: "test.impure", Pure: false}, nil))
+		if errs := checkNonPureInProcessProducers(reg); len(errs) == 0 {
+			t.Fatal("negative control FAILED: non-pure in-process producer was not caught")
+		}
+	})
+}
+
+// TestLOCAccountingIncludesProducersRuntime verifies ci/loc.py produces valid,
+// reproducible totals and includes producers/runtime in production and test counts.
+func TestLOCAccountingIncludesProducersRuntime(t *testing.T) {
+	root, err := filepath.Abs("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("python3.14", "-I", filepath.Join(root, "ci", "loc.py"), "--repo", root, "--json")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("ci/loc.py --json failed: %v\n%s", err, out)
+	}
+	var report struct {
+		Categories map[string]struct {
+			Files int `json:"files"`
+			Lines int `json:"lines"`
+		} `json:"categories"`
+		ProducersRuntime struct {
+			ProdFiles int `json:"prod_files"`
+			ProdLines int `json:"prod_lines"`
+			TestFiles int `json:"test_files"`
+			TestLines int `json:"test_lines"`
+		} `json:"producers_runtime"`
+	}
+	if err := json.Unmarshal(out, &report); err != nil {
+		t.Fatalf("parse ci/loc.py json: %v\n%s", err, out)
+	}
+	if report.ProducersRuntime.ProdFiles == 0 || report.ProducersRuntime.ProdLines < 1000 {
+		t.Fatalf("ci/loc.py omitted producers/runtime prod files: %+v", report.ProducersRuntime)
+	}
+	if report.ProducersRuntime.TestFiles == 0 || report.ProducersRuntime.TestLines < 500 {
+		t.Fatalf("ci/loc.py omitted producers/runtime test files: %+v", report.ProducersRuntime)
+	}
+	if report.Categories["go_prod"].Lines <= report.ProducersRuntime.ProdLines {
+		t.Fatalf("go_prod total (%d) must include producers/runtime (%d)", report.Categories["go_prod"].Lines, report.ProducersRuntime.ProdLines)
+	}
 }
 
 func TestScreenChangesInvalidateZeroProducerStamps(t *testing.T) {

@@ -102,22 +102,6 @@ def check_sets(tree, ctx):
     return not bad, '%d profiles\n' % n + '\n'.join(bad)
 
 
-def check_edit_specs(tree, ctx):
-    specs = sorted(
-        str(p.relative_to(tree))
-        for pat in ('patches/*/changes/*.json', 'patches/*/edits/*.json')
-        for p in tree.glob(pat)
-    )
-    recipes = sorted({str(Path(s).parents[1]) for s in specs})
-    out = '%d specs in %d recipes\n' % (len(specs), len(recipes))
-    ok = True
-    if specs:
-        rc, o = run(tree, 'go', 'run', './cmd/hao-patch',
-                    'check-specs', '--top', str(tree), extra_env={'CGO_ENABLED': '0'})
-        ok &= rc == 0; out += o
-    return ok, out
-
-
 def check_hygiene(tree, ctx):
     rc, out = run(tree, PY, '-I', 'ci/contract/hao_contract.py', 'check', '.')
     ok = rc == 0

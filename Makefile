@@ -6,7 +6,7 @@ PYTHON ?= python3.14
 GO     ?= go
 BIN_DIR ?= build/bin
 
-.PHONY: build test ci check-specs boundaries help
+.PHONY: build test ci check-specs boundaries loc help
 
 help:
 	@printf "Targets:\n"
@@ -14,6 +14,7 @@ help:
 	@printf "  make test         Run Go unit tests with -race (without disk-image tests)\n"
 	@printf "  make boundaries   Run Go package dependency boundary checks\n"
 	@printf "  make check-specs  Validate all patch specs with Go hao-patch\n"
+	@printf "  make loc          Print reproducible LOC breakdown by category and layer\n"
 	@printf "  make ci           Run full ci/ci --here\n"
 
 build:
@@ -31,6 +32,9 @@ boundaries:
 
 check-specs:
 	CGO_ENABLED=0 GOFLAGS=-mod=readonly $(GO) run ./cmd/hao-patch check-specs --top .
+
+loc:
+	$(PYTHON) -I ci/loc.py
 
 ci:
 	$(PYTHON) -I ci/ci --here
