@@ -247,6 +247,7 @@ type Config struct {
 	CacheHook       string            `json:"cache_rebuild_hook"`
 	AOTWorkerPath   string            `json:"aot_worker,omitempty"`
 	AOTWorkerSHA256 string            `json:"aot_worker_sha256,omitempty"`
+	AOTCPU          string            `json:"aot_cpu,omitempty"`
 	Declared        string            `json:"declared"`
 	CopyInventory  string            `json:"copy_inventory"`
 	CopySHA256     string            `json:"copy_image_sha256"`
@@ -317,7 +318,7 @@ func (c *Config) WriteConfig(path string) error {
 
 // sources are the folders and files the build reads or writes outside the target: none may be on a disk it erases.
 func (c *Config) sources() []string {
-	paths := []string{c.Work, c.Python, c.Payload, c.Kernel, c.KDK, c.FL, c.ESP, c.DonorTool}
+	paths := []string{c.Work, c.Python, c.Payload, c.Kernel, c.KDK, c.FL, c.ESP, c.DonorTool, c.AOTWorkerPath}
 	for _, k := range c.donorOrder {
 		paths = append(paths, c.Donors[k])
 	}

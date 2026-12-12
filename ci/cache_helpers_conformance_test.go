@@ -431,6 +431,15 @@ func TestHelperConformance_IconCacheWorker(t *testing.T) {
 			t.Fatalf("icon-cache-worker output drifted under poisoned env")
 		}
 	}
+
+	// Negative control: tampered worker SHA-256 MUST be rejected before execution.
+	if _, err := workertest.Step(context.Background(), func(ctx context.Context, rep *work.Report) error {
+		_, _, rerr := assemble.DispatchIconCacheHelper(ctx, producer.Default(), rep, workerBin, strings.Repeat("0", 64),
+			producer.IconCacheHelperRequest{Operation: "harvest", Harvest: harvestTar}, t.TempDir())
+		return rerr
+	}); err == nil {
+		t.Fatal("negative control FAILED: icon-cache-worker accepted tampered SHA-256")
+	}
 }
 
 // TestHelperConformance_SeedsWorker builds the real Go seeds-worker helper and
@@ -634,5 +643,14 @@ INSERT INTO SessionCache VALUES ('drop-me');
 		} else if got != tplSHA {
 			t.Fatalf("seeds-worker user-template drifted under poisoned env")
 		}
+	}
+
+	// Negative control: tampered worker SHA-256 MUST be rejected before execution.
+	if _, err := workertest.Step(context.Background(), func(ctx context.Context, rep *work.Report) error {
+		_, _, rerr := assemble.DispatchSeedsHelper(ctx, producer.Default(), rep, workerBin, strings.Repeat("0", 64),
+			producer.SeedsHelperRequest{Operation: "user-template", Harvest: tplHarvest}, t.TempDir())
+		return rerr
+	}); err == nil {
+		t.Fatal("negative control FAILED: seeds-worker accepted tampered SHA-256")
 	}
 }

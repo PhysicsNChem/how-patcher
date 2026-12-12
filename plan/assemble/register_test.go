@@ -206,6 +206,15 @@ func registerTestDoubles(reg *producer.Registry) {
 	}))
 
 	register(producer.NewFunc(producer.Spec{
+		Name:        producer.OpControlCenterGuards,
+		Family:      "runtime",
+		Pure:        true,
+		HookRecipes: []string{"golden-gate-control-center-guards"},
+	}, func(context.Context, producer.Request) (producer.Result, error) {
+		return producer.Result{}, nil
+	}))
+
+	register(producer.NewFunc(producer.Spec{
 		Name:   producer.OpCryptexPreflight,
 		Family: "cryptex",
 	}, func(context.Context, producer.Request) (producer.Result, error) {

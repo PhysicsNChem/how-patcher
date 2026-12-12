@@ -141,3 +141,21 @@ func TestAssemblePreflightChecksAOTGeneratorBeforeLayout(t *testing.T) {
 		t.Fatalf("layout ran despite AOT preflight failure:\n%s", strings.Join(calls, "\n"))
 	}
 }
+
+func TestRefreshAOTRequiresWorkerAndCPU(t *testing.T) {
+	sysDir := t.TempDir()
+	sysRoot, err := os.OpenRoot(sysDir)
+	must(t, err)
+	defer sysRoot.Close()
+	a := &assembler{
+		config: &Config{},
+		roots:  map[string]*os.Root{"system": sysRoot},
+		mounts: map[string]string{"system": sysDir},
+		cmd:    &commands{say: func(string) {}},
+	}
+	// Missing aot_cpu MUST fail (no hardcoded baseline fallback).
+	_, err = work.RunStep(t.Context(), "aot", a.refreshAOT)
+	if err == nil || !strings.Contains(err.Error(), "aot_cpu") {
+		t.Fatalf("negative control FAILED: refreshAOT accepted missing aot_cpu: %v", err)
+	}
+}

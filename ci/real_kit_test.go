@@ -22,10 +22,19 @@ func TestRealKitMakeAndRender(t *testing.T) {
 	if top == "" {
 		t.Skip("set HAO_REAL_KIT_TOP to verify full kit.Make + assemble.ReadKit + CheckKit")
 	}
-	asmName := os.Getenv("HAO_REAL_KIT_ASSEMBLY")
-	if asmName == "" {
-		asmName = "generic-26B131"
+	assemblies := []string{"mbp92-26B131", "generic-26B131"}
+	if single := os.Getenv("HAO_REAL_KIT_ASSEMBLY"); single != "" {
+		assemblies = []string{single}
 	}
+	for _, asmName := range assemblies {
+		t.Run(asmName, func(t *testing.T) {
+			verifyRealKit(t, top, asmName)
+		})
+	}
+}
+
+func verifyRealKit(t *testing.T, top, asmName string) {
+	t.Helper()
 	rows, err := place.OpenTree(top, asmName)
 	if err != nil {
 		t.Fatal(err)
@@ -64,12 +73,25 @@ func TestRealKitMakeAndRender(t *testing.T) {
 	if err != nil {
 		t.Fatalf("assemble.ReadKit: %v", err)
 	}
-	cfg, err := k.Render(assemble.Rendering{Local: filepath.Join(t.TempDir(), "local"), NoCryptexCache: true})
+	localDir := filepath.Join(t.TempDir(), "local")
+	cfg, err := k.Render(assemble.Rendering{Local: localDir, NoCryptexCache: true})
 	if err != nil {
 		t.Fatalf("kit.Render: %v", err)
 	}
 	if cfg.Schema3 == nil || cfg.Schema3.Plan == "" {
 		t.Fatalf("rendered kit.json missing schema3 plan")
+	}
+	// Verify registered AOT helper binary, SHA-256 digest, and target-derived CPU profile are rendered.
+	if cfg.AOTWorkerPath == "" || cfg.AOTWorkerSHA256 == "" || cfg.AOTCPU == "" {
+		t.Fatalf("rendered kit missing AOT helper wiring: path=%q sha256=%q cpu=%q", cfg.AOTWorkerPath, cfg.AOTWorkerSHA256, cfg.AOTCPU)
+	}
+	stagedWorker := filepath.Join(out, "assembly-source", "aot-worker")
+	gotSum, err := work.HashFile(t.Context(), nil, stagedWorker, nil)
+	if err != nil {
+		t.Fatalf("hash staged aot-worker %s: %v", stagedWorker, err)
+	}
+	if gotSum != cfg.AOTWorkerSHA256 {
+		t.Fatalf("staged aot-worker sha256 %s != kit.json aot_worker_sha256 %s", gotSum, cfg.AOTWorkerSHA256)
 	}
 	for _, want := range []string{"windowserver_filter_shim", "corespotlight_compat_shim", "hao_app"} {
 		if p := cfg.Schema3.Artifacts[want]; p == "" {

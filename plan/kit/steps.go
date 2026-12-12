@@ -13,6 +13,7 @@ import (
 
 	"github.com/lythka/hao/core/producer"
 	"github.com/lythka/hao/core/pyjson"
+	"github.com/lythka/hao/core/work"
 )
 
 func exists(path string) bool { _, err := os.Stat(path); return err == nil }
@@ -161,6 +162,9 @@ func (m *maker) writeManifest() error {
 			return err
 		}
 	}
+	if err := m.stageAOTWorker(); err != nil {
+		return err
+	}
 	var digests []string
 	for _, s := range m.plan.Steps {
 		d := m.Digests[s.Name] // a release's whole digest, or a checkout's from docs/MANIFEST.md: MANIFEST.txt keeps 12
@@ -266,4 +270,67 @@ func (m *maker) declared() error {
 		out.Set(s.Name, value)
 	}
 	return writeObject(m.at("declared.json"), out, 2)
+}
+
+// stageAOTWorker stages the external aot-worker helper binary into assembly-source/aot-worker
+// and records its verified SHA-256 digest for kit.json so assemble runs OpHelperAOT exclusively.
+func (m *maker) stageAOTWorker() error {
+	dst := m.at("assembly-source", "aot-worker")
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	var src string
+	for _, cand := range []string{
+		m.Config.AOTWorker,
+		filepath.Join(m.Top, "build", "bin", runtime.GOARCH, "aot-worker"),
+		filepath.Join(m.Top, "build", "bin", "aot-worker"),
+	} {
+		if cand != "" && exists(cand) {
+			src = cand
+			break
+		}
+	}
+	if src != "" {
+		if err := m.copy(src, dst); err != nil {
+			return fmt.Errorf("stage aot-worker from %s: %w", src, err)
+		}
+		if err := os.Chmod(dst, 0o755); err != nil {
+			return err
+		}
+	} else {
+		workerSrc := filepath.Join(m.Top, "producers/helpers/aot-worker/main.c")
+		libDir := filepath.Join(m.Top, "cryptex/rebuild/worker/lib")
+		if !exists(workerSrc) {
+			return nil
+		}
+		if err := m.command("clang", "-std=c11", "-O2", "-I"+libDir, "-o", dst, workerSrc, filepath.Join(libDir, "hao_worker.c")); err != nil {
+			return fmt.Errorf("compile aot-worker: %w", err)
+		}
+		if err := os.Chmod(dst, 0o755); err != nil {
+			return err
+		}
+	}
+	sum, err := work.HashFile(m.ctx, nil, dst, nil)
+	if err != nil {
+		return fmt.Errorf("hash staged aot-worker: %w", err)
+	}
+	m.aotWorkerSHA256 = sum
+	return nil
+}
+
+// aotCPU derives the target AOT CPU profile from the target hardware profile's CPU feature flags
+// (never hardcoded in assemble). Targets advertising AVX2+BMI1+BMI2+FMA select "haswell";
+// Ivy Bridge and generic targets select "baseline".
+func (m *maker) aotCPU() string {
+	have := map[string]bool{}
+	for _, f := range m.target.HardwareProfile.CPU.Flags {
+		have[strings.ToLower(strings.TrimSpace(f))] = true
+	}
+	for _, f := range m.target.HardwareProfile.CPU.Leafs {
+		have[strings.ToLower(strings.TrimSpace(f))] = true
+	}
+	if have["avx2"] && have["bmi1"] && have["bmi2"] && have["fma"] {
+		return "haswell"
+	}
+	return "baseline"
 }

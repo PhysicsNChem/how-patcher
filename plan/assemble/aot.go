@@ -9,8 +9,6 @@ import (
 	"runtime"
 	"strings"
 
-	"golang.org/x/sync/errgroup"
-
 	"github.com/lythka/hao/core/artifact"
 	"github.com/lythka/hao/core/producer"
 	"github.com/lythka/hao/core/work"
@@ -33,9 +31,14 @@ func (a *assembler) refreshAOT(ctx context.Context, rep *work.Report) error {
 		return err
 	}
 	rep.Phases(3)
+	cpuProfile := strings.TrimSpace(a.config.AOTCPU)
+	if cpuProfile == "" {
+		return fmt.Errorf("AOT CPU profile (aot_cpu) is missing from kit configuration")
+	}
 	beforeRes, err := producer.Default().Run(ctx, producer.OpAOTLook, producer.Request{
-		Report: rep,
-		Views:  map[string]artifact.View{"system": artifact.WrapRoot("system", sys)},
+		Report:   rep,
+		Views:    map[string]artifact.View{"system": artifact.WrapRoot("system", sys)},
+		Settings: producer.AOTLookSettings{CPU: cpuProfile},
 	})
 	if err != nil {
 		return err
@@ -48,6 +51,9 @@ func (a *assembler) refreshAOT(ctx context.Context, rep *work.Report) error {
 	}
 	for _, p := range todo {
 		a.cmd.say(fmt.Sprintf("AOT cache of %s: %s", p.Path, p.Why))
+	}
+	if a.config.AOTWorkerPath == "" || a.config.AOTWorkerSHA256 == "" {
+		return fmt.Errorf("AOT worker helper (aot_worker + aot_worker_sha256) is required in kit configuration")
 	}
 	if err := a.cmd.run(ctx, "arch", "-x86_64", "/usr/bin/true"); err != nil {
 		return &work.Stop{What: "the AOT caches cannot be made on this Mac", Err: err,
@@ -67,56 +73,22 @@ func (a *assembler) refreshAOT(ctx context.Context, rep *work.Report) error {
 	}
 	defer os.RemoveAll(toolDir)
 	mount := a.mounts["system"]
-	var made []producer.AOTProgram
-	if a.config.AOTWorkerPath != "" {
-		var progs, uuids []string
-		for _, p := range todo {
-			progs = append(progs, filepath.Join(mount, p.Path))
-			uuids = append(uuids, p.UUID)
-		}
-		if err := DispatchAOTHelper(ctx, producer.Default(), rep, a.config.AOTWorkerPath, a.config.AOTWorkerSHA256, producer.AOTHelperRequest{
-			Tool:     tool,
-			LibDir:   toolDir,
-			CPU:      "baseline",
-			Programs: progs,
-			UUIDs:    uuids,
-			Threads:  runtime.GOMAXPROCS(0),
-		}, scratch); err != nil {
-			return err
-		}
-		made = todo
-	} else {
-		env := map[string]string{"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LC_ALL": "C", "DYLD_LIBRARY_PATH": toolDir}
-		// one generator per core at a time, each its own program's cache; a failure stops none of the others
-		rep.PhaseOf("translating", "programs", int64(len(todo)))
-		ok := make([]bool, len(todo))
-		var g errgroup.Group
-		g.SetLimit(runtime.GOMAXPROCS(0))
-		for i, p := range todo {
-			g.Go(func() error {
-				argv := []string{tool, "--aot", "--cache", scratch, "--cpu=baseline", "--", filepath.Join(mount, p.Path)}
-				_, err := a.cmd.call(ctx, Call{Argv: argv, Env: env})
-				ok[i] = err == nil
-				rep.Add(1)
-				return nil
-			})
-		}
-		_ = g.Wait()
-		if err := context.Cause(ctx); err != nil {
-			return err
-		}
-		var failed []string
-		for i, p := range todo {
-			if ok[i] {
-				made = append(made, p)
-			} else {
-				failed = append(failed, p.Path)
-			}
-		}
-		if len(failed) > 0 {
-			return fmt.Errorf("the System's hao --aot failed for %d programs: %s", len(failed), strings.Join(failed, ", "))
-		}
+	var progs, uuids []string
+	for _, p := range todo {
+		progs = append(progs, filepath.Join(mount, p.Path))
+		uuids = append(uuids, p.UUID)
 	}
+	if _, _, err := DispatchAOTHelper(ctx, producer.Default(), rep, a.config.AOTWorkerPath, a.config.AOTWorkerSHA256, producer.AOTHelperRequest{
+		Tool:     tool,
+		LibDir:   toolDir,
+		CPU:      cpuProfile,
+		Programs: progs,
+		UUIDs:    uuids,
+		Threads:  runtime.GOMAXPROCS(0),
+	}, scratch); err != nil {
+		return err
+	}
+	made := todo
 	scratchView, err := diskimg.OpenReadOnlyView("scratch", scratch)
 	if err != nil {
 		return err
@@ -147,8 +119,9 @@ func (a *assembler) refreshAOT(ctx context.Context, rep *work.Report) error {
 		return err
 	}
 	afterRes, err := producer.Default().Run(ctx, producer.OpAOTLook, producer.Request{
-		Report: rep,
-		Views:  map[string]artifact.View{"system": artifact.WrapRoot("system", sys)},
+		Report:   rep,
+		Views:    map[string]artifact.View{"system": artifact.WrapRoot("system", sys)},
+		Settings: producer.AOTLookSettings{CPU: cpuProfile},
 	})
 	if err != nil {
 		return err
@@ -298,7 +271,7 @@ func (a *assembler) preflightAOT(ctx context.Context) (bool, error) {
 
 // DispatchAOTHelper runs the external aot-worker helper through the B2
 // producer registry (OpHelperAOT) with its verified SHA-256 and phase/stop contract.
-func DispatchAOTHelper(ctx context.Context, reg *producer.Registry, rep *work.Report, workerPath, workerSHA string, payload producer.AOTHelperRequest, outDir string) error {
+func DispatchAOTHelper(ctx context.Context, reg *producer.Registry, rep *work.Report, workerPath, workerSHA string, payload producer.AOTHelperRequest, outDir string) (*worker.Result, producer.Result, error) {
 	w := worker.Worker{
 		Path:   workerPath,
 		SHA256: workerSHA,
@@ -329,6 +302,5 @@ func DispatchAOTHelper(ctx context.Context, reg *producer.Registry, rep *work.Re
 		},
 		CheckShare: 0.05,
 	}
-	_, _, err := producer.RunHelper(ctx, reg, producer.OpHelperAOT, rep, w, payload, outDir)
-	return err
+	return producer.RunHelper(ctx, reg, producer.OpHelperAOT, rep, w, payload, outDir)
 }

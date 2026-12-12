@@ -42,6 +42,7 @@ type Config struct {
 	Rows               *place.Tree
 	InPlace            string            // the checked userspace row already on the installer drive
 	Digests            map[string]string // release recipe digests, for MANIFEST.txt
+	AOTWorker          string            // optional prebuilt aot-worker executable path
 }
 type assembly struct {
 	Schema                       int
@@ -95,6 +96,7 @@ type maker struct {
 	schema3Artifacts                 map[string]string
 	schema3Generated                 map[string]string
 	hasSchema3Files                  bool
+	aotWorkerSHA256                  string
 	kdk, revision, psp               string
 }
 

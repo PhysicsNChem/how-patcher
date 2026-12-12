@@ -21,6 +21,8 @@ build:
 	@mkdir -p "$(BIN_DIR)/arm64" "$(BIN_DIR)/amd64"
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 GOFLAGS=-mod=readonly $(GO) build -trimpath -buildvcs=false -o "$(BIN_DIR)/arm64"/ ./cmd/... ./producers/helpers/shader-cache-worker ./producers/helpers/icon-cache-worker ./producers/helpers/seeds-worker
 	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 GOFLAGS=-mod=readonly $(GO) build -trimpath -buildvcs=false -o "$(BIN_DIR)/amd64"/ ./cmd/... ./producers/helpers/shader-cache-worker ./producers/helpers/icon-cache-worker ./producers/helpers/seeds-worker
+	clang -std=c11 -O2 -Wall -Wextra -arch arm64 -Icryptex/rebuild/worker/lib -o "$(BIN_DIR)/arm64/aot-worker" producers/helpers/aot-worker/main.c cryptex/rebuild/worker/lib/hao_worker.c
+	clang -std=c11 -O2 -Wall -Wextra -arch x86_64 -Icryptex/rebuild/worker/lib -o "$(BIN_DIR)/amd64/aot-worker" producers/helpers/aot-worker/main.c cryptex/rebuild/worker/lib/hao_worker.c
 
 # ./ci runs standalone vet for every go.work entry, including on make boundaries.
 test:

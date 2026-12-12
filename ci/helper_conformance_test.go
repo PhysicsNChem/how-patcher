@@ -21,7 +21,6 @@ import (
 	"github.com/lythka/hao/producers/cryptex/conformance"
 	cacherebuild "github.com/lythka/hao/producers/cryptex/rebuild/client"
 	shaderrepair "github.com/lythka/hao/producers/metal/repair"
-	"github.com/lythka/hao/producers/runtime/aot"
 )
 
 func compileWorkerC(t *testing.T, srcPath, outBin string) string {
@@ -140,13 +139,14 @@ func TestHelperConformance_AOTWorker(t *testing.T) {
 		}
 	}
 
-	// 2. Run through B2 producer registry (producer.OpHelperAOT, KindHelper).
+	// 2. Run through production assemble.DispatchAOTHelper (producer.OpHelperAOT, KindHelper)
+	//    with a non-baseline CPU profile to prove CPU plumbing is not hardcoded.
 	sha := workertest.SHA256(workerBin)
 	outDir := t.TempDir()
-	req := aot.HelperRequest{
+	req := producer.AOTHelperRequest{
 		Tool:     fakeTool,
 		LibDir:   libDir,
-		CPU:      "baseline",
+		CPU:      "haswell",
 		Programs: progs,
 		UUIDs:    uuids,
 		Threads:  2,
@@ -154,7 +154,7 @@ func TestHelperConformance_AOTWorker(t *testing.T) {
 	var res producer.Result
 	_, err = workertest.Step(context.Background(), func(ctx context.Context, rep *work.Report) error {
 		var rerr error
-		_, res, rerr = producer.RunHelper(ctx, producer.Default(), producer.OpHelperAOT, rep, aot.Helper(workerBin, sha), req, outDir)
+		_, res, rerr = assemble.DispatchAOTHelper(ctx, producer.Default(), rep, workerBin, sha, req, outDir)
 		return rerr
 	})
 	if err != nil {
@@ -513,7 +513,8 @@ func TestProductionHelperDispatchConformance(t *testing.T) {
 	}
 	dispatch := func(sha, dir string) error {
 		_, err := workertest.Step(ctx, func(ctx context.Context, rep *work.Report) error {
-			return assemble.DispatchAOTHelper(ctx, producer.Default(), rep, workerBin, sha, req, dir)
+			_, _, rerr := assemble.DispatchAOTHelper(ctx, producer.Default(), rep, workerBin, sha, req, dir)
+			return rerr
 		})
 		return err
 	}

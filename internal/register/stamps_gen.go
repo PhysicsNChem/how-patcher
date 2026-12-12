@@ -34,7 +34,7 @@ var producerStamps = map[string]string{
 	"producers/metal/metallib":              "e14c0a94aa488317f713402c0987655156c75e265d95f5ad9520aed705d3247d",
 	"producers/metal/quad":                  "1b02eb8b1ee62383b71426b816f92110f984c7947ea70f971f849baa95348b38",
 	"producers/metal/repair":                "c76aa2dae3e9da2f8ac9386c246a8d98fbd6e1b5002fa01adda729af85b59b4e",
-	"producers/runtime/aot":                 "ed0e9af10e67f7e2811319ceb5ac6c3d51c8e1e23ec3e968d958adf314a9eb1f",
+	"producers/runtime/aot":                 "a62ac6ebc7975f7dee6530d851076b55d08ccc1247c9f51d5e198b45b846faee",
 	"producers/runtime/archive":             "a5a245fb0e750c2a227697d861cf46e865549f9422af34f6c32af68d5c47c175",
 	"producers/runtime/controlcenter":       "c2a5f21418e36f1f1b69e542ea3154f3074ff4b07348f7722a62a640a8be984f",
 	"producers/runtime/identity":            "11b344a86eb5a37d79b0bc40edc06bc547195d3bfbec38b07ad4caa4b3277c7f",

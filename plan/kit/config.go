@@ -97,6 +97,11 @@ func (m *maker) configuration() error {
 	if exists(m.at("assembly-source", "volgroup")) {
 		config.Set("volgroup", local+"/source/volgroup")
 	}
+	if m.aotWorkerSHA256 != "" && exists(m.at("assembly-source", "aot-worker")) {
+		config.Set("aot_worker", local+"/source/aot-worker")
+		config.Set("aot_worker_sha256", m.aotWorkerSHA256)
+		config.Set("aot_cpu", m.aotCPU())
+	}
 	if m.a.CacheHook != "" {
 		config.Set("cache_rebuild_hook", m.a.CacheHook)
 	}
