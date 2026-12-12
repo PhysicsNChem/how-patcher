@@ -11,7 +11,7 @@ var producerStamps = map[string]string{
 	"producers/cryptex/swift":               "a21450cab9523092dbde7c3eb1ba679374e3d9deca9b0ce4b369ac5e05869977",
 	"producers/edit/codesig":                "a96ddfd370dc640af5e2659f0feb6e99e5cb7e632a0f49cd80b68e707d10502f",
 	"producers/efi":                         "b9c5d690db950058d84093cbe4e2b905c339f02f4859612c0cf533db63dab9da",
-	"producers/efi/opencore":                "96bd7c988dee0aed88c55e9a067fcf41b1f8e1909c436d2f03c301e95dff2ec1",
+	"producers/efi/opencore":                "6e7ec4757404150a4c5b5363835814448bf75aceef8ae00e912f34e00fd853b2",
 	"producers/helpers/icon-cache-worker":   "ccb13062faf0a718582f2fa257a49570857f4e9544794f4f13b205d25571343d",
 	"producers/helpers/seeds-worker":        "41efe349dec38e08fc0efaf660b816e7607d898b8d791a052f47edad70a872d2",
 	"producers/helpers/shader-cache-worker": "85df8bce1eb32500144a38cf4a0dfdaf2a33192330e6ea0bded923f9cef6c910",
@@ -34,5 +34,5 @@ var producerStamps = map[string]string{
 	"producers/runtime/archive":             "e7bd594ca746fd611b52e15a96990e1d6e141dd1ca1605ca379e24097cfa5118",
 	"producers/runtime/controlcenter":       "a7eff5e29618c292188a835d59ccc389d18aeeb6548369103efd6faf5c5a1f28",
 	"producers/runtime/identity":            "368402a5b4127db025da1eba766b0957c2a40d984400c177ed510761b1d309cd",
-	"producers/runtime/step":                "cf4a07ec07ab4bf1714028f6e19df372f08a7e569cc582435b2579d6084e53cb",
+	"producers/runtime/step":                "e9e79c3d6cf888b13d9425bf80536596c3fdbc0da47c2e5d42d77c8dc3b279b4",
 }

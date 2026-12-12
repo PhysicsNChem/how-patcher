@@ -476,11 +476,10 @@ func regionFileKept(dir int, name string, st *unix.Stat_t) bool {
 	return n == 32 && string(h[:8]) == "HAOREGF\x00" && le.u32(h, 8) == 1 && le.u32(h, 12) == 32 && hex.EncodeToString(h[16:32]) == name[:32]
 }
 
-// ensureAOTDirs makes or fixes the root-owned AOT cache folders, emptied of everything but KEEP (the names of the
-// payload's caches just installed into usr/lib/hao/aot) and guest-record region files. What is in a folder already
-// is not adopted: hao trusts a cache there because root owns it, so a file someone else left there must not become
-// root's.
-func ensureAOTDirs(system, stageDir string, errs *[]string, keep map[string]bool, dryRun bool, plannedDirs *[]string) ([]string, []string) {
+// ensureAOTDirs plans creation/cleanup of the root-owned AOT cache folders, recording removals
+// of everything except KEEP (the payload's caches installed into usr/lib/hao/aot) and valid
+// guest-record region files. What is in a folder already is not adopted.
+func ensureAOTDirs(system, stageDir string, errs *[]string, keep map[string]bool, plannedDirs *[]string) ([]string, []string) {
 	done := []string{}
 	removedPaths := []string{}
 	root := os.Geteuid() == 0
@@ -504,101 +503,48 @@ func ensureAOTDirs(system, stageDir string, errs *[]string, keep map[string]bool
 			*errs = append(*errs, rel+" (exists and is not a directory)")
 			continue
 		}
-		if dryRun {
-			if plannedDirs != nil {
-				*plannedDirs = append(*plannedDirs, rel)
-			}
-			removed, regions := 0, 0
-			if isDir(d) {
-				if fd, err := unix.Open(d, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0); err == nil {
-					f := os.NewFile(uintptr(fd), d)
-					names, _ := f.Readdirnames(-1)
-					slices.Sort(names)
-					for _, name := range names {
-						if rel == aotDirs[0] && keep[name] {
-							continue
-						}
-						var est unix.Stat_t
-						if err := unix.Fstatat(fd, name, &est, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-							continue
-						}
-						if est.Mode&unix.S_IFMT == unix.S_IFDIR {
-							*errs = append(*errs, path.Join(rel, name)+" (a directory: not removed)")
-							continue
-						}
-						if regionFileKept(fd, name, &est) {
-							regions++
-							continue
-						}
-						removed++
-						removedPaths = append(removedPaths, path.Join(rel, name))
-					}
-					f.Close()
-				}
-			}
-			if removed != 0 {
-				done = append(done, fmt.Sprintf("%s (%d earlier files removed)", rel, removed))
-			}
-			if regions != 0 {
-				done = append(done, fmt.Sprintf("%s (%d region files kept)", rel, regions))
-			}
-			uid := uint32(os.Geteuid())
-			if root {
-				uid = 0
-			}
-			done = append(done, fmt.Sprintf("%s (uid %d, mode %o)", rel, uid, 0o755))
-			continue
+		if plannedDirs != nil {
+			*plannedDirs = append(*plannedDirs, rel)
 		}
-		if !isDir(d) {
-			if err := unix.Mkdir(d, 0o755); err != nil {
-				*errs = append(*errs, fmt.Sprintf("%s (%s)", rel, oserr(err, "").strerror()))
-				continue
-			}
-		}
-		fd, err := unix.Open(d, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-		if err != nil {
-			*errs = append(*errs, fmt.Sprintf("%s (%s)", rel, oserr(err, "").strerror()))
-			continue
-		}
-		f := os.NewFile(uintptr(fd), d)
 		removed, regions := 0, 0
-		names, _ := f.Readdirnames(-1)
-		slices.Sort(names)
-		for _, name := range names {
-			if rel == aotDirs[0] && keep[name] {
-				continue
-			}
-			var st unix.Stat_t
-			if err := unix.Fstatat(fd, name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-				continue
-			}
-			if st.Mode&unix.S_IFMT == unix.S_IFDIR {
-				*errs = append(*errs, path.Join(rel, name)+" (a directory: not removed)")
-				continue
-			}
-			if regionFileKept(fd, name, &st) {
-				regions++
-				continue
-			}
-			if unix.Unlinkat(fd, name, 0) == nil {
-				removed++
-				removedPaths = append(removedPaths, path.Join(rel, name))
+		if isDir(d) {
+			if fd, err := unix.Open(d, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0); err == nil {
+				f := os.NewFile(uintptr(fd), d)
+				names, _ := f.Readdirnames(-1)
+				slices.Sort(names)
+				for _, name := range names {
+					if rel == aotDirs[0] && keep[name] {
+						continue
+					}
+					var est unix.Stat_t
+					if err := unix.Fstatat(fd, name, &est, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+						continue
+					}
+					if est.Mode&unix.S_IFMT == unix.S_IFDIR {
+						*errs = append(*errs, path.Join(rel, name)+" (a directory: not removed)")
+						continue
+					}
+					if regionFileKept(fd, name, &est) {
+						regions++
+						continue
+					}
+					removed++
+					removedPaths = append(removedPaths, path.Join(rel, name))
+				}
+				f.Close()
 			}
 		}
-		unix.Fchmod(fd, 0o755)
-		if root {
-			unix.Fchown(fd, 0, 0)
-		}
-		f.Close()
 		if removed != 0 {
 			done = append(done, fmt.Sprintf("%s (%d earlier files removed)", rel, removed))
 		}
 		if regions != 0 {
 			done = append(done, fmt.Sprintf("%s (%d region files kept)", rel, regions))
 		}
-		if unix.Stat(d, &st) == nil {
-			done = append(done, fmt.Sprintf("%s (uid %d, mode %o)", rel, st.Uid, st.Mode&0o7777))
+		uid := uint32(os.Geteuid())
+		if root {
+			uid = 0
 		}
+		done = append(done, fmt.Sprintf("%s (uid %d, mode %o)", rel, uid, 0o755))
 	}
 	return done, removedPaths
 }
@@ -655,8 +601,12 @@ func fileSize(p string) int64 {
 // header): it keeps those of the installed libhao that are bound to a signed guest's cdhash and need no CPU feature
 // beyond the baseline, and removes the rest; then the mapped-code companions and retired metadata files. It gives
 // the record.
-func checkAOTCaches(system, stageDir string, errs *[]string, dryRun bool, plannedRemovals *[]string) *pyjson.Object {
+func checkAOTCaches(system, stageDir string, errs *[]string, alreadyRemoved []string, plannedRemovals *[]string) *pyjson.Object {
 	d := filepath.Join(system, aotDirs[0])
+	skipRemoved := map[string]bool{}
+	for _, r := range alreadyRemoved {
+		skipRemoved[r] = true
+	}
 	libPath := filepath.Join(system, "usr/lib/hao/libhao.dylib")
 	if stageDir != "" {
 		if sp := filepath.Join(stageDir, "usr/lib/hao/libhao.dylib"); plainFile(sp) {
@@ -674,13 +624,9 @@ func checkAOTCaches(system, stageDir string, errs *[]string, dryRun bool, planne
 		return pyjson.New().Set("libhao_uuid", genValue).Set("caches", caches).Set("bytes", size).
 			Set("removed_stale", removed)
 	}
-	rmFile := func(full, name string) {
-		if dryRun {
-			if plannedRemovals != nil {
-				*plannedRemovals = append(*plannedRemovals, path.Join(aotDirs[0], name))
-			}
-		} else {
-			os.Remove(full)
+	rmFile := func(_, name string) {
+		if plannedRemovals != nil {
+			*plannedRemovals = append(*plannedRemovals, path.Join(aotDirs[0], name))
 		}
 		removed = append(removed, name)
 	}
@@ -689,9 +635,12 @@ func checkAOTCaches(system, stageDir string, errs *[]string, dryRun bool, planne
 	}
 	list := func() []string {
 		entries, _ := os.ReadDir(d)
-		names := make([]string, len(entries))
-		for i, e := range entries {
-			names[i] = e.Name()
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			if skipRemoved[path.Join(aotDirs[0], e.Name())] {
+				continue
+			}
+			names = append(names, e.Name())
 		}
 		slices.Sort(names)
 		return names
@@ -855,9 +804,9 @@ func checkBound(system string, e *pyjson.Object, stub []byte) string {
 	return ""
 }
 
-// openTarget opens REL under SYSTEM for reading and writing in place (only reading unless WRITE), through folder
-// descriptors that follow no link; nil if it is missing, a link or not a regular file.
-func openTarget(system string, rel string, write bool) *os.File {
+// openTarget opens REL under SYSTEM read-only through folder descriptors that follow no link;
+// nil if it is missing, a link or not a regular file.
+func openTarget(system string, rel string) *os.File {
 	parts, err := relative(rel)
 	if err != nil {
 		return nil
@@ -873,11 +822,7 @@ func openTarget(system string, rel string, write bool) *os.File {
 		return nil
 	}
 	defer dir.Close()
-	mode := unix.O_RDONLY
-	if write {
-		mode = unix.O_RDWR
-	}
-	fd, err := unix.Openat(int(dir.Fd()), parts[len(parts)-1], mode|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	fd, err := unix.Openat(int(dir.Fd()), parts[len(parts)-1], unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil
 	}
@@ -887,16 +832,6 @@ func openTarget(system string, rel string, write bool) *os.File {
 		return nil
 	}
 	return f
-}
-
-// rewrite makes DATA the whole content of the open file F (same inode: every hard link to an embedded program is
-// embedded too, as the image builder may have kept or broken the link). Durability is flushed once at the end of
-// embedPrograms via unix.Sync rather than per-file fsync, avoiding hundreds of serialized APFS journal commits.
-func rewrite(f *os.File, data []byte) error {
-	if _, err := f.WriteAt(data, 0); err != nil {
-		return err
-	}
-	return f.Truncate(int64(len(data)))
 }
 
 type embedded struct {
@@ -964,7 +899,7 @@ func embedPrograms(ctx context.Context, rep *work.Report, system, stageDir strin
 			o.errMsg = fmt.Sprintf("%s (%s; not embedded)", p, err)
 			return o, nil
 		}
-		f := openTarget(system, p, stageDir == "")
+		f := openTarget(system, p)
 		if f == nil {
 			o.missing = true
 			return o, nil
@@ -977,16 +912,14 @@ func embedPrograms(ctx context.Context, rep *work.Report, system, stageDir strin
 			return o, nil
 		}
 		ik := inodeKey{uint64(st.Dev), st.Ino}
-		if stageDir != "" {
-			stagedInodesMu.Lock()
-			prevPath, seen := stagedInodes[ik]
-			stagedInodesMu.Unlock()
-			if seen && prevPath != p {
-				result, _ := text(e, "result_sha256")
-				if b, rerr := os.ReadFile(filepath.Join(stageDir, filepath.FromSlash(prevPath))); rerr == nil && work.SHA256(b) == result {
-					o.done, o.already = true, true
-					return o, nil
-				}
+		stagedInodesMu.Lock()
+		prevPath, seen := stagedInodes[ik]
+		stagedInodesMu.Unlock()
+		if seen && prevPath != p {
+			result, _ := text(e, "result_sha256")
+			if b, rerr := os.ReadFile(filepath.Join(stageDir, filepath.FromSlash(prevPath))); rerr == nil && work.SHA256(b) == result {
+				o.done, o.already = true, true
+				return o, nil
 			}
 		}
 		data, err := io.ReadAll(f)
@@ -1065,23 +998,17 @@ func embedPrograms(ctx context.Context, rep *work.Report, system, stageDir strin
 			o.errMsg = fmt.Sprintf("%s (the payload's stub is %s; not embedded)", p, why)
 			return o, nil
 		}
-		if stageDir != "" {
-			dst := filepath.Join(stageDir, filepath.FromSlash(p))
-			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-				return o, err
-			}
-			if err := os.WriteFile(dst, merged, 0o755); err != nil {
-				return o, err
-			}
-			stagedInodesMu.Lock()
-			stagedInodes[ik] = p
-			stagedInodesMu.Unlock()
-			o.staged = true
-		} else {
-			if err := rewrite(f, merged); err != nil {
-				return o, err
-			}
+		dst := filepath.Join(stageDir, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return o, err
 		}
+		if err := os.WriteFile(dst, merged, 0o755); err != nil {
+			return o, err
+		}
+		stagedInodesMu.Lock()
+		stagedInodes[ik] = p
+		stagedInodesMu.Unlock()
+		o.staged = true
 		o.done = true
 		return o, nil
 	}
@@ -1168,9 +1095,6 @@ func embedPrograms(ctx context.Context, rep *work.Report, system, stageDir strin
 		}
 		record(p, o)
 	}
-	if stageDir == "" && len(out.done) > len(out.already) {
-		unix.Sync()
-	}
 	return out, nil
 }
 
@@ -1194,7 +1118,7 @@ func replacedFiles(system string, replace *pyjson.Object, staged *staging, errs 
 		}
 		var data []byte
 		nlink := uint16(1)
-		if f := openTarget(system, p, false); f != nil {
+		if f := openTarget(system, p); f != nil {
 			data, err = io.ReadAll(f)
 			var st unix.Stat_t
 			unix.Fstat(int(f.Fd()), &st)

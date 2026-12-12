@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lythka/hao/core/producer"
 	"github.com/lythka/hao/core/work"
 	"github.com/lythka/hao/producers/edit/codesig"
 )
@@ -151,13 +152,76 @@ func (f *fixture) writeManifests() {
 	put(f.t, f.payload+"/payload-manifest.json", pm)
 }
 
+func applyTestPlan(system, stage string, plan *producer.RuntimeEmbedPlan) error {
+	if plan == nil {
+		return nil
+	}
+	for _, rel := range plan.EnsureDirs {
+		if err := os.MkdirAll(filepath.Join(system, filepath.FromSlash(rel)), 0o755); err != nil {
+			return err
+		}
+	}
+	for _, rel := range plan.Removals {
+		_ = os.Remove(filepath.Join(system, filepath.FromSlash(rel)))
+	}
+	for _, f := range plan.Installs {
+		data, err := os.ReadFile(filepath.Join(stage, filepath.FromSlash(f.Path)))
+		if err != nil {
+			return err
+		}
+		dst := filepath.Join(system, filepath.FromSlash(f.Path))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(dst, data, os.FileMode(f.Mode)); err != nil {
+			return err
+		}
+	}
+	for _, rel := range plan.Rewrites {
+		data, err := os.ReadFile(filepath.Join(stage, filepath.FromSlash(rel)))
+		if err != nil {
+			return err
+		}
+		// Rewrite in place to preserve inode/hardlinks just like disk/image.ApplyRuntimeEmbedPlan.
+		dst := filepath.Join(system, filepath.FromSlash(rel))
+		fh, err := os.OpenFile(dst, os.O_WRONLY, 0)
+		if err != nil {
+			return err
+		}
+		_, werr := fh.WriteAt(data, 0)
+		terr := fh.Truncate(int64(len(data)))
+		cerr := fh.Close()
+		if werr != nil {
+			return werr
+		}
+		if terr != nil {
+			return terr
+		}
+		if cerr != nil {
+			return cerr
+		}
+	}
+	return nil
+}
+
 func (f *fixture) run() (Embedded, error) {
 	f.t.Helper()
 	f.writeManifests()
 	if f.after != nil {
 		f.after()
 	}
-	return Embed(context.Background(), nil, f.system, f.payload)
+	stage := f.t.TempDir()
+	out, plan, err := StageEmbed(context.Background(), nil, f.system, f.payload, stage)
+	if err != nil {
+		return out, err
+	}
+	if aerr := applyTestPlan(f.system, stage, plan); aerr != nil {
+		return out, aerr
+	}
+	if plan != nil && plan.StopErr != nil {
+		return out, plan.StopErr
+	}
+	return out, nil
 }
 
 func (f *fixture) refused(needle string) {
@@ -221,12 +285,24 @@ func TestPlainStep(t *testing.T) {
 	}
 }
 
-func TestRootFilesComeFromTheOverlays(t *testing.T) {
+func TestRootFilesStagedAndSymlinksRefused(t *testing.T) {
 	f := newFixture(t)
-	f.refused("usr/lib/hao/libhao.dylib (not installed from the overlays")
-	f.overlays()
+	// Pure StageEmbed stages missing root/ files cleanly.
+	if _, err := f.run(); err != nil {
+		t.Fatalf("StageEmbed with missing root files failed: %v", err)
+	}
+	if b, _ := os.ReadFile(f.system + "/usr/libexec/hao"); string(b) != "launcher" {
+		t.Fatalf("staged root file = %q, want launcher", b)
+	}
+	// Outdated root file is replaced via staging.
 	os.WriteFile(f.system+"/usr/libexec/hao", []byte("another"), 0o644)
-	f.refused("usr/libexec/hao (not the payload's file: the overlays install it)")
+	if _, err := f.run(); err != nil {
+		t.Fatalf("StageEmbed replacing outdated root file failed: %v", err)
+	}
+	if b, _ := os.ReadFile(f.system + "/usr/libexec/hao"); string(b) != "launcher" {
+		t.Fatalf("replaced root file = %q, want launcher", b)
+	}
+	// Symlink escape at a root/ target is refused.
 	os.Remove(f.system + "/usr/libexec/hao")
 	os.Symlink(f.victim, f.system+"/usr/libexec/hao")
 	f.refused("usr/libexec/hao is a symbolic link")
@@ -650,7 +726,10 @@ func TestRealStep(t *testing.T) {
 	if system == "" {
 		t.Skip("HAO_STEP_SYSTEM is not set")
 	}
-	out, err := Embed(context.Background(), nil, system, payload)
+	out, plan, err := StageEmbed(context.Background(), nil, system, payload, t.TempDir())
+	if err == nil && plan != nil && plan.StopErr != nil {
+		err = plan.StopErr
+	}
 	text := out.Line + "\n"
 	for _, e := range out.Errors[:min(len(out.Errors), 20)] {
 		text += "hao: error: " + e + "\n"

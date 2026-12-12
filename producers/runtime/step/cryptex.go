@@ -151,7 +151,7 @@ func (l *Launchers) embed(entry *pyjson.Object, name, mount string) (why string,
 		return "", false, err
 	}
 	rel := e.Str("path")
-	f := openTarget(mount, rel, false)
+	f := openTarget(mount, rel)
 	if f == nil {
 		return "missing", false, nil
 	}
@@ -192,9 +192,42 @@ func (l *Launchers) embed(entry *pyjson.Object, name, mount string) (why string,
 		}
 		defer func() { err = errors.Join(err, unix.Fchflags(int(f.Fd()), int(st.Flags))) }()
 	}
-	w := openTarget(mount, rel, true)
+	w := openTargetRW(mount, rel)
 	if w == nil {
 		return "", false, fmt.Errorf("%s: not written (not a regular file)", filepath.Join(mount, rel))
 	}
-	return "", false, errors.Join(rewrite(w, merged), w.Close())
+	_, werr := w.WriteAt(merged, 0)
+	if werr == nil {
+		werr = w.Truncate(int64(len(merged)))
+	}
+	return "", false, errors.Join(werr, w.Close())
+}
+
+// openTargetRW opens REL under a private writable staged cryptex mount for in-place rewrite.
+func openTargetRW(root, rel string) *os.File {
+	parts, err := relative(rel)
+	if err != nil {
+		return nil
+	}
+	tfd, err := unix.Open(root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil
+	}
+	top := os.NewFile(uintptr(tfd), root)
+	dir, _, err := dirAt(top, parts[:len(parts)-1])
+	top.Close()
+	if err != nil {
+		return nil
+	}
+	defer dir.Close()
+	fd, err := unix.Openat(int(dir.Fd()), parts[len(parts)-1], unix.O_RDWR|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil
+	}
+	f := os.NewFile(uintptr(fd), rel)
+	if !regular(f) {
+		f.Close()
+		return nil
+	}
+	return f
 }

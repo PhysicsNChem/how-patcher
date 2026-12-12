@@ -7,11 +7,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	goruntime "runtime"
 	"slices"
 	"strings"
 
-	"golang.org/x/sync/errgroup"
 	"golang.org/x/sys/unix"
 
 	"github.com/lythka/hao/core/producer"
@@ -19,7 +17,7 @@ import (
 	"github.com/lythka/hao/core/work"
 )
 
-// Embedded says what Embed / StageEmbed did.
+// Embedded says what StageEmbed did.
 type Embedded struct {
 	Line     string   // the step's one line for the build's log, as embed_step.py prints it
 	Errors   []string // what was refused or missing; the first twenty are in the error returned
@@ -28,22 +26,14 @@ type Embedded struct {
 	Removed  []string // System-relative paths removed
 }
 
-// Embed is the in-place runtime step on SYSTEM (used by unit tests). Production runs StageEmbed via OpRuntimeEmbed.
-func Embed(ctx context.Context, rep *work.Report, system, payload string) (Embedded, error) {
-	out, _, err := runEmbed(ctx, rep, system, payload, "")
-	return out, err
-}
-
 // StageEmbed is the pure B2 runtime installer+embedder: reads only system and payload,
 // stages all root/, replace/, embedded fat binaries, and usr/lib/hao/install.json strictly
 // into stageDir, and returns a RuntimeEmbedPlan for disk/image to apply.
 func StageEmbed(ctx context.Context, rep *work.Report, system, payload, stageDir string) (Embedded, *producer.RuntimeEmbedPlan, error) {
-	return runEmbed(ctx, rep, system, payload, stageDir)
-}
-
-func runEmbed(ctx context.Context, rep *work.Report, system, payload, stageDir string) (Embedded, *producer.RuntimeEmbedPlan, error) {
 	var out Embedded
-	pure := stageDir != ""
+	if stageDir == "" {
+		return out, nil, errors.New("runtime.embed: private stageDir is required")
+	}
 	system, payload = realpath(system), realpath(payload)
 	refused := func(err error) (Embedded, *producer.RuntimeEmbedPlan, error) {
 		var u *Unsafe
@@ -95,107 +85,76 @@ func runEmbed(ctx context.Context, rep *work.Report, system, payload, stageDir s
 	}
 	slices.Sort(roots)
 	installed := 0
-	if pure {
-		for _, r := range roots {
-			if err := context.Cause(ctx); err != nil {
+	for _, r := range roots {
+		if err := context.Cause(ctx); err != nil {
+			return out, nil, err
+		}
+		rel := r[len("root/"):]
+		wantSHA := admitted[r].sha256
+		p, ierr := inside(system, rel, false)
+		if ierr != nil {
+			errs = append(errs, fmt.Sprintf("%s (%s)", rel, ierr))
+			continue
+		}
+		if have, rerr := readNoFollow(p); rerr == nil && work.SHA256(have) == wantSHA {
+			installed++
+			continue
+		}
+		data, err := staged.read(r)
+		if err != nil {
+			return out, nil, err
+		}
+		mode := admitted[r].mode & 0o777
+		if mode == 0 {
+			mode = 0o644
+		}
+		if rel == "usr/libexec/hao" || strings.HasSuffix(rel, ".dylib") {
+			mode = 0o755
+		}
+		if err := stageFile(rel, data, mode, rel == "usr/libexec/hao"); err != nil {
+			return out, nil, fmt.Errorf("hao-runtime stage %s: %w", rel, err)
+		}
+		installed++
+	}
+	if hasReplace {
+		list, err := entries(replace)
+		if err != nil {
+			return out, nil, err
+		}
+		for _, e := range list {
+			p, err := text(e, "path")
+			if err != nil {
 				return out, nil, err
 			}
-			rel := r[len("root/"):]
-			wantSHA := admitted[r].sha256
-			if p, ierr := inside(system, rel, false); ierr == nil {
-				if have, rerr := readNoFollow(p); rerr == nil && work.SHA256(have) == wantSHA {
-					installed++
+			file, err := text(e, "file")
+			if err != nil {
+				return out, nil, err
+			}
+			fresh, err := staged.read(path.Join("replace", file))
+			if err != nil {
+				return out, nil, err
+			}
+			result, source := get(e, "result_sha256"), get(e, "source_sha256")
+			if work.SHA256(fresh) != result {
+				return out, nil, fmt.Errorf("hao-runtime replace %s: replacement file corrupt", p)
+			}
+			if _, ierr := inside(system, p, false); ierr != nil {
+				continue
+			}
+			if f := openTarget(system, p); f != nil {
+				var st unix.Stat_t
+				_ = unix.Fstat(int(f.Fd()), &st)
+				buf, rerr := os.ReadFile(filepath.Join(system, filepath.FromSlash(p)))
+				f.Close()
+				if rerr != nil {
+					return out, nil, rerr
+				}
+				if work.SHA256(buf) == result || work.SHA256(buf) != source || st.Nlink != 1 {
 					continue
 				}
 			}
-			data, err := staged.read(r)
-			if err != nil {
-				return out, nil, err
-			}
-			mode := admitted[r].mode & 0o777
-			if mode == 0 {
-				mode = 0o644
-			}
-			if rel == "usr/libexec/hao" || strings.HasSuffix(rel, ".dylib") {
-				mode = 0o755
-			}
-			if err := stageFile(rel, data, mode, rel == "usr/libexec/hao"); err != nil {
-				return out, nil, fmt.Errorf("hao-runtime stage %s: %w", rel, err)
-			}
-			installed++
-		}
-		if hasReplace {
-			list, err := entries(replace)
-			if err != nil {
-				return out, nil, err
-			}
-			for _, e := range list {
-				p, err := text(e, "path")
-				if err != nil {
-					return out, nil, err
-				}
-				file, err := text(e, "file")
-				if err != nil {
-					return out, nil, err
-				}
-				fresh, err := staged.read(path.Join("replace", file))
-				if err != nil {
-					return out, nil, err
-				}
-				result, source := get(e, "result_sha256"), get(e, "source_sha256")
-				if work.SHA256(fresh) != result {
-					return out, nil, fmt.Errorf("hao-runtime replace %s: replacement file corrupt", p)
-				}
-				if f := openTarget(system, p, false); f != nil {
-					var st unix.Stat_t
-					_ = unix.Fstat(int(f.Fd()), &st)
-					buf, rerr := os.ReadFile(filepath.Join(system, filepath.FromSlash(p)))
-					f.Close()
-					if rerr != nil {
-						return out, nil, rerr
-					}
-					if work.SHA256(buf) == result || work.SHA256(buf) != source || st.Nlink != 1 {
-						continue
-					}
-				}
-				if err := stageFile(p, fresh, 0o755, true); err != nil {
-					return out, nil, fmt.Errorf("hao-runtime stage replace %s: %w", p, err)
-				}
-			}
-		}
-	} else {
-		rootErrs := make([]string, len(roots))
-		rootOK := make([]bool, len(roots))
-		rg, _ := errgroup.WithContext(ctx)
-		rg.SetLimit(min(goruntime.GOMAXPROCS(0), 12))
-		for i, rel := range roots {
-			idx, r, wantSHA := i, rel, admitted[rel].sha256
-			rg.Go(func() error {
-				name := r[len("root/"):]
-				p, err := inside(system, name, false)
-				var data []byte
-				if err == nil {
-					var e *osError
-					if data, e = readNoFollow(p); e != nil {
-						err = e
-					}
-				}
-				if err != nil {
-					rootErrs[idx] = fmt.Sprintf("%s (not installed from the overlays: %s)", name, err)
-				} else if work.SHA256(data) != wantSHA {
-					rootErrs[idx] = name + " (not the payload's file: the overlays install it)"
-				} else {
-					rootOK[idx] = true
-				}
-				return nil
-			})
-		}
-		_ = rg.Wait()
-		for i := range roots {
-			if rootErrs[i] != "" {
-				errs = append(errs, rootErrs[i])
-			} else if rootOK[i] {
-				installed++
+			if err := stageFile(p, fresh, 0o755, true); err != nil {
+				return out, nil, fmt.Errorf("hao-runtime stage replace %s: %w", p, err)
 			}
 		}
 	}
@@ -219,8 +178,8 @@ func runEmbed(ctx context.Context, rep *work.Report, system, payload, stageDir s
 		}
 	}
 	var staleAOT []string
-	dirs, removedAOT := ensureAOTDirs(system, stageDir, &errs, keep, pure, &plan.EnsureDirs)
-	caches := checkAOTCaches(system, stageDir, &errs, pure, &staleAOT)
+	dirs, removedAOT := ensureAOTDirs(system, stageDir, &errs, keep, &plan.EnsureDirs)
+	caches := checkAOTCaches(system, stageDir, &errs, removedAOT, &staleAOT)
 	plan.Removals = append(plan.Removals, removedAOT...)
 	plan.Removals = append(plan.Removals, staleAOT...)
 
@@ -298,14 +257,11 @@ func runEmbed(ctx context.Context, rep *work.Report, system, payload, stageDir s
 	if r, rerr := filepath.Rel(system, recordPath); rerr == nil {
 		relRec = filepath.ToSlash(r)
 	}
-	if pure {
-		if err := stageFile(relRec, text, 0o644, false); err != nil {
-			return refused(err)
-		}
-	} else {
-		if err := writeRecord(system, recordPath, text); err != nil {
-			return refused(err)
-		}
+	if err := checkRecordDir(system, recordPath); err != nil {
+		return refused(err)
+	}
+	if err := stageFile(relRec, text, 0o644, false); err != nil {
+		return refused(err)
 	}
 	out.Record, out.Errors = text, errs
 	out.Modified = append(out.Modified, emb.done...)
@@ -318,15 +274,11 @@ func runEmbed(ctx context.Context, rep *work.Report, system, payload, stageDir s
 		"replaced %s; AOT dirs %s; AOT caches %v; %d errors", installed, len(emb.done), bundleBound, len(emb.native),
 		len(emb.restubbed), len(emb.keptStubs), len(legacyPaths), len(emb.missing), pyList(replaced), pyList(dirs), nCaches, len(errs))
 	if len(errs) != 0 {
-		stopErr := &work.Stop{What: "The hao runtime is not whole in this system",
+		plan.StopErr = &work.Stop{What: "The hao runtime is not whole in this system",
 			Why:  fmt.Sprintf("%d errors: %s", len(errs), strings.Join(errs[:min(len(errs), 20)], "; ")),
 			Left: "The programs that could be given their launcher have it, and usr/lib/hao/install.json lists every error.",
 			Do:   []string{"Check that the system is the release's macOS build and that the overlays were installed first, then build again."}}
-		if pure {
-			plan.StopErr = stopErr
-			return out, plan, nil
-		}
-		return out, nil, stopErr
+		return out, plan, nil
 	}
 	return out, plan, nil
 }
@@ -357,8 +309,9 @@ func realpath(p string) string {
 	}
 }
 
-// writeRecord writes install.json in its folder under SYSTEM, replaced by rename.
-func writeRecord(system, recordPath string, text []byte) error {
+// checkRecordDir validates that every existing directory along recordPath's parent inside system
+// is safe (not a symlink, not group/other writable, no write ACL), matching write-time trust checks.
+func checkRecordDir(system, recordPath string) error {
 	rel, err := filepath.Rel(system, filepath.Dir(recordPath))
 	if err != nil {
 		return err
@@ -375,8 +328,10 @@ func writeRecord(system, recordPath string, text []byte) error {
 	dir, _, err := dirAt(top, parts)
 	top.Close()
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ENOENT) {
+			return nil
+		}
 		return err
 	}
-	defer dir.Close()
-	return publish(dir, "install.json", text, 0o644)
+	return dir.Close()
 }

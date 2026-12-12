@@ -44,7 +44,12 @@ func TestRealStep(t *testing.T) {
 		Output: filepath.Join(tree, "out"), Scratch: filepath.Join(tree, "tmp"), Target: target,
 		Run: run, Say: func(s string) { t.Log(s) },
 		Now: func() time.Time { return time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC) }}
-	if err := s.Apply(context.Background()); err != nil {
+	stageOut, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stageOut.Close()
+	if _, err := s.stageTo(context.Background(), stageOut); err != nil {
 		t.Fatal(err)
 	}
 	fmt.Println("step done")

@@ -193,38 +193,6 @@ func (s Step) say(text string) {
 	}
 }
 
-// Apply runs the step in place on s.ESP and runs post-write plutil/AppleDouble/Audit checks.
-func (s Step) Apply(ctx context.Context) error {
-	records, err := s.stageTo(ctx, s.ESP)
-	if err != nil {
-		return err
-	}
-	if s.Output != "" {
-		for name, body := range records {
-			if err := os.WriteFile(filepath.Join(s.Output, name), body, 0o644); err != nil {
-				return err
-			}
-		}
-	}
-	if err := s.Run(ctx, "plutil", "-lint", filepath.Join(s.ESPPath, Config)); err != nil {
-		return err
-	}
-	if err := DropAppleDouble(ctx, s.ESP); err != nil {
-		return err
-	}
-	recipe, err := os.OpenRoot(s.RecipePath)
-	if err != nil {
-		return err
-	}
-	defer recipe.Close()
-	reasons, err := recipe.OpenRoot("src")
-	if err != nil {
-		return err
-	}
-	defer reasons.Close()
-	return Audit(ctx, s.ESP, reasons, s.Target)
-}
-
 // stageTo performs all kernel repair binding, HaoExec stamping, AMFI dyld policy patching, and
 // OpenCore config edits using read-only reads from s.System, s.ESP, and s.RecipePath, writing
 // ONLY the resulting EFI/OC kexts and config.plist into stageOut and returning diagnostic JSON records.

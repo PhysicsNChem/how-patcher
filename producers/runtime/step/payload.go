@@ -8,8 +8,6 @@ package runtime
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -536,50 +534,6 @@ func dirAt(top *os.File, parts []string) (dir *os.File, missing bool, err error)
 		f.Close()
 	}
 	return os.NewFile(uintptr(fd), strings.Join(parts, "/")), false, nil
-}
-
-// publish writes DATA as NAME in the folder DIR: to a new file there (exclusive, no link followed), root:wheel as
-// root, MODE, then renamed over NAME. NAME is replaced, never written through.
-func publish(dir *os.File, name string, data []byte, mode uint32) error {
-	d := int(dir.Fd())
-	var tmp string
-	fd := -1
-	for range 100 {
-		var r [6]byte
-		rand.Read(r[:])
-		tmp = ".hao-install." + hex.EncodeToString(r[:])
-		var err error
-		fd, err = unix.Openat(d, tmp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
-		if errors.Is(err, unix.EEXIST) {
-			fd = -1
-			continue
-		}
-		if err != nil {
-			return oserr(err, tmp)
-		}
-		break
-	}
-	if fd < 0 {
-		return errors.New("no free name for a new file")
-	}
-	f := os.NewFile(uintptr(fd), tmp)
-	_, err := f.Write(data)
-	if err == nil && os.Geteuid() == 0 {
-		err = f.Chown(0, 0)
-	}
-	if err == nil {
-		err = unix.Fchmod(fd, mode)
-	}
-	if err == nil {
-		err = unix.Fsync(fd)
-	}
-	if err = errors.Join(err, f.Close()); err == nil {
-		err = unix.Renameat(d, tmp, d, name)
-	}
-	if err != nil {
-		unix.Unlinkat(d, tmp, 0)
-	}
-	return err
 }
 
 func fold(s string) string { return cases.Fold().String(norm.NFD.String(s)) }

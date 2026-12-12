@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -194,9 +195,56 @@ func (tr *tree) apply() error {
 		}
 		return nil
 	}
-	return Step{System: open("sys"), ESP: open("esp"), SystemPath: tr.path("sys"), ESPPath: tr.path("esp"),
+	esp := open("esp")
+	s := Step{System: open("sys"), ESP: esp, SystemPath: tr.path("sys"), ESPPath: tr.path("esp"),
 		RecipePath: tr.path("recipe"), Output: tr.path("out"), Scratch: tr.path("tmp"), Run: run,
-		Now: func() time.Time { return time.Unix(0, 0) }}.Apply(context.Background())
+		Now: func() time.Time { return time.Unix(0, 0) }}
+	stageDir := tr.t.TempDir()
+	stageOut, err := os.OpenRoot(stageDir)
+	if err != nil {
+		tr.t.Fatal(err)
+	}
+	defer stageOut.Close()
+	records, err := s.stageTo(context.Background(), stageOut)
+	if err != nil {
+		return err
+	}
+	if err := fs.WalkDir(stageOut.FS(), ".", func(p string, d fs.DirEntry, werr error) error {
+		if werr != nil || p == "." {
+			return werr
+		}
+		if d.IsDir() {
+			return esp.MkdirAll(p, 0o755)
+		}
+		b, err := stageOut.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if err := esp.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return err
+		}
+		return esp.WriteFile(p, b, 0o644)
+	}); err != nil {
+		return err
+	}
+	for name, body := range records {
+		if err := os.WriteFile(filepath.Join(s.Output, name), body, 0o644); err != nil {
+			return err
+		}
+	}
+	if err := s.Run(context.Background(), "plutil", "-lint", filepath.Join(s.ESPPath, Config)); err != nil {
+		return err
+	}
+	if err := DropAppleDouble(context.Background(), esp); err != nil {
+		return err
+	}
+	recipeRoot := open("recipe")
+	reasons, err := recipeRoot.OpenRoot("src")
+	if err != nil {
+		return err
+	}
+	defer reasons.Close()
+	return Audit(context.Background(), esp, reasons, s.Target)
 }
 
 func (tr *tree) scratchEmpty() {
