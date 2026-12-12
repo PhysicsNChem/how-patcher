@@ -223,11 +223,8 @@ type Config struct {
 	ConfirmDisk    string            `json:"confirm_disk"`
 	DiskPolicy     string            `json:"disk_policy"`
 	SizeBytes      int64             `json:"size_bytes"`
-	Name           string            `json:"name"`
-	Python         string            `json:"python"`
-	LayoutHelper   string            `json:"layout_helper"`
-	PristineScript string            `json:"pristine_script"`
-	KDKPreparer    string            `json:"kdk_preparer"`
+	Name   string `json:"name"`
+	Python string `json:"python"`
 	Payload        string            `json:"payload"`
 	Kernel         string            `json:"kernel"`
 	KDK            string            `json:"kdk"`

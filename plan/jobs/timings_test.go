@@ -48,16 +48,11 @@ func TestTimingKeeperSaveEMAAndApply(t *testing.T) {
 		t.Fatalf("EMA kit = %v, want 30.0", t2.Steps["kit"])
 	}
 
-	// ApplyToPlan converts seconds -> minutes; ApplyToTasks sets seconds directly.
+	// ApplyToPlan converts seconds -> minutes.
 	plan := work.Plan{Steps: []work.Step{{ID: "kit", Weight: 10.0}, {ID: "other", Weight: 5.0}}}
 	t2.ApplyToPlan(&plan)
 	if math.Abs(plan.Steps[0].Weight-0.5) > 0.001 || plan.Steps[1].Weight != 5.0 {
 		t.Fatalf("ApplyToPlan weights = [%v, %v], want [0.5, 5.0]", plan.Steps[0].Weight, plan.Steps[1].Weight)
-	}
-	tasks := []Task{{ID: "kit:Making overlays", Weight: 1.0}}
-	t2.ApplyToTasks(tasks)
-	if tasks[0].Weight != 10.0 {
-		t.Fatalf("ApplyToTasks weight = %v, want 10.0", tasks[0].Weight)
 	}
 
 	// Corrupt file must never crash LoadTimings.

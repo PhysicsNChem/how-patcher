@@ -474,34 +474,6 @@ func ValidateLateOp(lo LateOp) error {
 	}
 }
 
-// ToLateCall bridges a validated schema: 3 Group 2 LateOp to the pack's patch.LateCall where supported.
-func (lo LateOp) ToLateCall() (*patch.LateCall, error) {
-	if err := ValidateLateOp(lo); err != nil {
-		return nil, err
-	}
-	nameMap := map[string]string{
-		LateKCLink:              "kc.link",
-		LateHaoEmbedStubs:       "cryptex.stub",
-		LateHaoRecordIdentities: "identities.record",
-		LateHaoStamp:            "hao.stamp",
-		LateOCBindKernelRepairs: "kc.bind",
-		LateCryptexRebuild:      "cryptex.build",
-	}
-	mapped, ok := nameMap[lo.Op]
-	if !ok {
-		return nil, fmt.Errorf("late op %q runs as a stage pipeline step and does not map to a legacy LateCall", lo.Op)
-	}
-	argsCopy := make(map[string]any, len(lo.Args))
-	for k, v := range lo.Args {
-		argsCopy[k] = v
-	}
-	call := &patch.LateCall{Name: mapped, Args: argsCopy}
-	if err := call.Check(); err != nil {
-		return nil, fmt.Errorf("bridge %s -> %s: %w", lo.Op, mapped, err)
-	}
-	return call, nil
-}
-
 func checkAllowedKeys(op string, args map[string]any, allowed ...string) error {
 	for k := range args {
 		if !slices.Contains(allowed, k) {

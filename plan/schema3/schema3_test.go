@@ -661,15 +661,6 @@ func TestGroup2TypedLateOpsValidationAndBridge(t *testing.T) {
 		if err := schema3.ValidateLateOp(lo); err != nil {
 			t.Fatalf("ValidateLateOp(%s) failed: %v", lo.Op, err)
 		}
-		if lo.Op != schema3.LateAOTBuild {
-			call, err := lo.ToLateCall()
-			if err != nil {
-				t.Fatalf("ToLateCall(%s) failed: %v", lo.Op, err)
-			}
-			if err := call.Check(); err != nil {
-				t.Fatalf("LateCall.Check(%s) failed: %v", lo.Op, err)
-			}
-		}
 	}
 
 	// Reject unknown late op (prevents arbitrary shell hooks from sneaking back in).

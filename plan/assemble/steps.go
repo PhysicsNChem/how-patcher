@@ -60,82 +60,11 @@ func (a *assembler) hookEnvironment(it item) map[string]string {
 	return env
 }
 
-// appleTool adapts full-path Apple tool calls (such as /usr/bin/ditto) to places.
-func appleTool(run func(context.Context, ...string) error) func(context.Context, ...string) error {
-	return func(ctx context.Context, argv ...string) error {
-		if len(argv) > 0 {
-			if base := filepath.Base(argv[0]); places[base] == argv[0] {
-				argv = append([]string{base}, argv[1:]...)
-			}
-		}
-		return run(ctx, argv...)
-	}
-}
-
 // runItems runs the recipe steps of LAYER in set order. POST is the environment of a post's script; nil for hooks.
 func (a *assembler) runItems(ctx context.Context, layer string, post map[string]string) error {
 	for _, it := range a.items[layer] {
-		if a.kept[it.step] {
-			a.cmd.say("kept from the failed run: " + it.step)
-			if err := a.run.Step(work.StepID(it.step), func(_ context.Context, rep *work.Report) error { rep.Keep(); return nil }); err != nil {
-				return err
-			}
-			continue
-		}
-		var fn func(context.Context, *work.Report) error
-		switch it.kind {
-		case "schema3":
-			p := a.schema3Patch(it.recipe)
-			fn = func(ctx context.Context, rep *work.Report) error { return a.applySchema3Patch(ctx, rep, p) }
-		case "schema3-late":
-			if it.phase != "" {
-				a.cachePhase = it.phase
-			}
-			env := post
-			if env != nil {
-				output := filepath.Join(a.work, "post", it.recipe)
-				if err := os.MkdirAll(output, 0o755); err != nil {
-					return err
-				}
-				env = maps.Clone(post)
-				env["P"], env["PATCH_OUTPUT_DIR"] = it.folder, output
-			}
-			fn = func(ctx context.Context, rep *work.Report) error { return a.dispatchSchema3Late(ctx, rep, it, env) }
-		case "recipe":
-			if it.phase != "" {
-				a.cachePhase = it.phase
-			}
-			fn = func(ctx context.Context, rep *work.Report) error {
-				// A kit's recipes are the ones this program knows. A configuration that was written by hand may name a
-				// script of its own under a recipe's name: it is started as it is, here and for the posts below.
-				if a.hasNativeHook(it.recipe) && a.config.kitDir != "" {
-					return a.runNativeHook(ctx, rep, it)
-				}
-				return a.hookScript(ctx, it)
-			}
-		case "aot":
-			fn = a.refreshAOT
-		case "post":
-			output := filepath.Join(a.work, "post", it.recipe)
-			if err := os.MkdirAll(output, 0o755); err != nil {
-				return err
-			}
-			env := maps.Clone(post)
-			env["P"], env["PATCH_OUTPUT_DIR"] = it.folder, output
-			fn = func(ctx context.Context, rep *work.Report) error {
-				if a.hasNativePost(it.recipe) && a.config.kitDir != "" {
-					return a.runNativePost(ctx, rep, it, env)
-				}
-				return a.kit(ctx, env, "sh", "-eu", it.script)
-			}
-		}
-		if err := a.step(ctx, it.step, fn); err != nil {
+		if err := a.runOneItem(ctx, it, post); err != nil {
 			return err
-		}
-		if a.isKernelLinkItem(it) {
-			if err := a.keepCollections(ctx); err != nil {
-				return err
-			}
 		}
 	}
 	return nil

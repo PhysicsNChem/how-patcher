@@ -39,17 +39,6 @@ func TestTheRunnerStartsOnlyWhatItKnows(t *testing.T) {
 	if out, err := (System{}).Run(ctx, Call{Argv: []string{"arch"}, Capture: true}); err != nil || strings.TrimSpace(string(out)) == "" {
 		t.Fatalf("arch rejected or failed: %q %v", out, err)
 	}
-	// appleTool maps known Apple full paths (like /usr/bin/ditto) to places names, and leaves unknown paths alone
-	var got []string
-	tool := appleTool(func(_ context.Context, argv ...string) error { got = argv; return nil })
-	_ = tool(ctx, "/usr/bin/ditto", "--hfsCompression", "a", "b")
-	if strings.Join(got, " ") != "ditto --hfsCompression a b" {
-		t.Fatalf("appleTool ditto: %v", got)
-	}
-	_ = tool(ctx, "/tmp/not-a-place", "a")
-	if strings.Join(got, " ") != "/tmp/not-a-place a" {
-		t.Fatalf("appleTool unknown: %v", got)
-	}
 }
 
 // A stop ends the running command and everything it started.

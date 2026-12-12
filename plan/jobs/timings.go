@@ -53,18 +53,6 @@ func (t *Timings) ApplyToPlan(p *work.Plan) {
 	}
 }
 
-// ApplyToTasks updates each task's LRPF Weight (in seconds) from recorded timings.
-func (t *Timings) ApplyToTasks(tasks []Task) {
-	if t == nil || len(t.Steps) == 0 {
-		return
-	}
-	for i := range tasks {
-		if sec, ok := t.Steps[string(tasks[i].ID)]; ok && sec > 0 {
-			tasks[i].Weight = sec
-		}
-	}
-}
-
 // Save atomically persists T to PATH.
 func (t *Timings) Save(path string) error {
 	if path == "" {
