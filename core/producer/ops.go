@@ -220,6 +220,14 @@ type AOTHelperRequest struct {
 	Threads  int      `json:"threads,omitempty"`
 }
 
+// AOTLookSettings optionally overrides the default AOT program list path,
+// cache directory, and target CPU profile for OpAOTLook.
+type AOTLookSettings struct {
+	ListPath string
+	Dir      string
+	CPU      string
+}
+
 // AOTLookResult holds the survey summary from OpAOTLook.
 type AOTLookResult struct {
 	Line    string
@@ -229,6 +237,7 @@ type AOTLookResult struct {
 
 // AOTInstallSettings holds pure settings for OpAOTInstall (no mutable *os.Root).
 type AOTInstallSettings struct {
+	Dir      string // optional System-relative cache directory (defaults to usr/lib/hao/aot)
 	Programs []AOTProgram
 }
 

@@ -22,7 +22,7 @@ import (
 const stepAOT = "aot caches"
 
 // runtimeRecipes install the hao runtime's payload, with its AOT caches (embedRuntime).
-var runtimeRecipes = map[string]bool{"hao-runtime": true, "hao-runtime-fold": true, "hao-runtime-fold-catalog": true}
+var runtimeRecipes = map[string]bool{"hao-runtime": true, "hao-runtime-fold-catalog": true}
 
 // refreshAOT makes again, with the System's own generator, the AOT cache of every program aot-list names whose cache
 // the runtime would not take: one a recipe signed again after the payload was installed, or one without a cache. Left as

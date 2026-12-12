@@ -138,7 +138,7 @@ func TestRealRepair(t *testing.T) {
 func TestRealGate(t *testing.T) {
 	e := need(t, "HAO_CRYPTEX_SYSTEM", "HAO_CRYPTEX_ROSETTA", "HAO_CRYPTEX_RECIPE", "HAO_CRYPTEX_PYTHON")
 	var data cachefix.Prespecialization
-	if err := readJSON(filepath.Join(e["HAO_CRYPTEX_RECIPE"], "prespecialization-26B131.json"), &data); err != nil {
+	if err := readJSON(filepath.Join(e["HAO_CRYPTEX_RECIPE"], "prespecialization.json"), &data); err != nil {
 		t.Fatal(err)
 	}
 	dyld := filepath.Join(e["HAO_CRYPTEX_ROSETTA"], dyldDir)

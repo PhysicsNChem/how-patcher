@@ -29,7 +29,6 @@ const (
 	Contents = "System/Library/CoreServices/ControlCenter.app/Contents"
 	Record   = "System/Library/CoreServices/golden-gate-control-center-guards.json"
 
-	originalSHA256 = "78e729cc88503073c448a3ba8e832416aecd791e99971c514e4ce5b4043a868d" // 26B131's ControlCenter
 	cpuARM64       = 0x0100000c
 	cpuX8664       = 0x01000007
 	alignLog2      = 14
@@ -469,6 +468,7 @@ func sliceRecord(s *sig) []byte {
 
 // Facts is what was made: the step's record.
 type Facts struct {
+	OriginalSHA256, UUID      string // from the GuardSpec
 	InstalledSHA256, SHA256   string // the file hao-runtime embedded, and the new file
 	AppleCDHash, CDHash       string // the arm64e slice: Apple's, and with the guards
 	InstalledStub, StubCDHash string // the x86_64 stub: as installed, and bound to the new slice
@@ -478,12 +478,20 @@ type Facts struct {
 
 // JSON is the record as the Python writes it.
 func (f *Facts) JSON() []byte {
+	origSHA := f.OriginalSHA256
+	if origSHA == "" {
+		origSHA = originalSHA256
+	}
+	uuid := f.UUID
+	if uuid == "" {
+		uuid = guardUUID
+	}
 	guards := pyjson.New()
 	for _, g := range f.Guards {
 		guards.Set(g.Name, fmt.Sprintf("%#x", g.At))
 	}
-	return append(pyjson.Dumps(pyjson.New().Set("path", Path).Set("original_sha256", originalSHA256).Set("installed_sha256", f.InstalledSHA256).
-		Set("sha256", f.SHA256).Set("uuid", guardUUID).
+	return append(pyjson.Dumps(pyjson.New().Set("path", Path).Set("original_sha256", origSHA).Set("installed_sha256", f.InstalledSHA256).
+		Set("sha256", f.SHA256).Set("uuid", uuid).
 		Set("arm64e", pyjson.New().Set("apple_cdhash", f.AppleCDHash).Set("cdhash", f.CDHash)).
 		Set("stub", pyjson.New().Set("installed_cdhash", f.InstalledStub).Set("cdhash", f.StubCDHash).Set("uuid", f.StubUUID)).
 		Set("guards", guards), 1, false), '\n')
@@ -502,11 +510,16 @@ func isARM64e(p part) bool { return p.cpu == cpuARM64 && p.sub&0xff == 2 && p.su
 
 func samePart(a, b part) bool { return a.cpu == b.cpu && a.sub == b.sub && bytes.Equal(a.data, b.data) }
 
-// Make gives the new ControlCenter from the installed EMBEDDED file, Apple's ORIGINAL and the bundle's Info.plist and
-// CodeResources bytes. Anything not exactly as expected is Refused. SCRATCH is a folder of the caller's own, for codesign.
+// Make gives the new ControlCenter using the embedded default GuardSpec.
 func Make(ctx context.Context, embedded, original, infoPlist, resources []byte, scratch string) ([]byte, *Facts, error) {
-	if got := work.SHA256(original); got != originalSHA256 {
-		return nil, nil, refuse("the original is not 26B131's ControlCenter (sha256 %s)", got)
+	return MakeWithSpec(ctx, embedded, original, infoPlist, resources, scratch, defaultSpec)
+}
+
+// MakeWithSpec gives the new ControlCenter from the installed EMBEDDED file, Apple's ORIGINAL and the bundle's Info.plist
+// and CodeResources bytes using GuardSpec sp. Anything not matching sp is Refused.
+func MakeWithSpec(ctx context.Context, embedded, original, infoPlist, resources []byte, scratch string, sp GuardSpec) ([]byte, *Facts, error) {
+	if got := work.SHA256(original); got != sp.OriginalSHA256 {
+		return nil, nil, refuse("the original ControlCenter sha256 %s does not match guard spec %s", got, sp.OriginalSHA256)
 	}
 	orig, err := fatSlices(original)
 	if err != nil {
@@ -595,7 +608,7 @@ func Make(ctx context.Context, embedded, original, infoPlist, resources []byte, 
 		}
 	}
 
-	patched, guards, err := Patch(apple)
+	patched, guards, err := PatchWithSpec(apple, sp)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -657,7 +670,7 @@ func Make(ctx context.Context, embedded, original, infoPlist, resources []byte, 
 		return nil, nil, err
 	}
 	u := strings.ToUpper(hex.EncodeToString(newID))
-	return out, &Facts{InstalledSHA256: work.SHA256(embedded), SHA256: work.SHA256(out), AppleCDHash: hex.EncodeToString(asig.cdhash), CDHash: hex.EncodeToString(nsig.cdhash),
+	return out, &Facts{OriginalSHA256: sp.OriginalSHA256, UUID: sp.UUID, InstalledSHA256: work.SHA256(embedded), SHA256: work.SHA256(out), AppleCDHash: hex.EncodeToString(asig.cdhash), CDHash: hex.EncodeToString(nsig.cdhash),
 		InstalledStub: hex.EncodeToString(ssig.cdhash), StubCDHash: hex.EncodeToString(rsig.cdhash),
 		StubUUID: u[:8] + "-" + u[8:12] + "-" + u[12:16] + "-" + u[16:20] + "-" + u[20:], Guards: guards}, nil
 }
@@ -687,9 +700,12 @@ func codePart(mo []byte) ([]byte, error) {
 	return mo[:min(dataoff, len(mo))], nil
 }
 
-// already says whether INSTALLED is this step's output for ORIGINAL (a step run again): Apple's other slices, the
-// arm64e slice Patch makes (signed by whoever ran it), and a stub that names it.
+// already says whether INSTALLED is this step's output for ORIGINAL under the default GuardSpec.
 func already(installed, original []byte) bool {
+	return alreadyWithSpec(installed, original, defaultSpec)
+}
+
+func alreadyWithSpec(installed, original []byte, sp GuardSpec) bool {
 	orig, err := fatSlices(original)
 	if err != nil {
 		return false
@@ -706,7 +722,7 @@ func already(installed, original []byte) bool {
 			arms = append(arms, p)
 		}
 	}
-	if len(stubs) != 1 || len(arms) != len(orig) || work.SHA256(original) != originalSHA256 {
+	if len(stubs) != 1 || len(arms) != len(orig) || work.SHA256(original) != sp.OriginalSHA256 {
 		return false
 	}
 	var guarded []byte
@@ -718,7 +734,7 @@ func already(installed, original []byte) bool {
 			if !isARM64e(p) {
 				return false
 			}
-			made, _, err := Patch(orig[i].data)
+			made, _, err := PatchWithSpec(orig[i].data, sp)
 			if err != nil {
 				return false
 			}

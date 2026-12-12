@@ -38,7 +38,7 @@ func TestV3CommandsOnHD4000Planes(t *testing.T) {
 		t.Fatalf("expected 64-char hex digest, got %q", digest)
 	}
 
-	// 3. v3 plan matching MacBookPro9,2 (runs across all 69 schema 3 patches)
+	// 3. v3 plan matching MacBookPro9,2 (runs across all schema 3 patches)
 	out.Reset()
 	cmd = v3Cmd()
 	cmd.SetOut(&out)

@@ -42,7 +42,7 @@ func TestRealFamily(t *testing.T) {
 	var data Prespecialization
 	load(t, filepath.Join(recipe, "compat-locators.json"), &locators)
 	load(t, filepath.Join(recipe, "model-gates.json"), &gates)
-	load(t, filepath.Join(recipe, "prespecialization-26B131.json"), &data)
+	load(t, filepath.Join(recipe, "prespecialization.json"), &data)
 	target := Target{Model: os.Getenv("HAO_TARGET_MODEL")}
 	if name := os.Getenv("HAO_TARGET_DATA"); name != "" {
 		b, err := os.ReadFile(name)

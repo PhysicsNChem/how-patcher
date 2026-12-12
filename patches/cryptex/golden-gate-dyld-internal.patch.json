@@ -12,10 +12,6 @@
       "reason": "dyld internal edits apply to usr/lib/dyld after runtime install"
     },
     {
-      "patch": "hao-runtime-fold",
-      "reason": "dyld internal edits apply to usr/lib/dyld after runtime install"
-    },
-    {
       "patch": "hao-runtime-fold-catalog",
       "reason": "dyld internal edits apply to usr/lib/dyld after runtime install"
     }

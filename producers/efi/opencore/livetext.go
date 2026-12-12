@@ -166,11 +166,12 @@ func checkRuntime(sys interface {
 		return errors.New("expected a mounted image System")
 	}
 	var m struct {
-		Unit     string
-		Compiler string   `json:"compiler_mode"`
-		Root     string   `json:"install_root"`
-		Loads    []string `json:"load_paths"`
-		Files    map[string]string
+		Unit             string
+		Compiler         string   `json:"compiler_mode"`
+		Root             string   `json:"install_root"`
+		Loads            []string `json:"load_paths"`
+		StartupLibraries []string `json:"startup_libraries"`
+		Files            map[string]string
 	}
 	b, err := sys.ReadFile("usr/lib/hao-live-text/build.json")
 	if err != nil {
@@ -179,15 +180,19 @@ func checkRuntime(sys interface {
 	if err = json.Unmarshal(b, &m); err != nil {
 		return err
 	}
-	if m.Unit != "src/metal/live-text" || m.Compiler != "shared" || m.Root != runtimeRoot || !slices.Equal(m.Loads, []string{umbrella}) {
+	if m.Unit != "src/metal/live-text" || m.Compiler != "shared" || m.Root == "" || len(m.Loads) != 1 || !strings.HasPrefix(m.Loads[0], m.Root+"/") {
 		return errors.New("expected the shared-compiler Live Text runtime")
 	}
-	expected := m.Files["LiveText.dylib"]
+	loadPath := m.Loads[0]
+	expected := m.Files[strings.TrimPrefix(loadPath, m.Root+"/")]
 	if len(expected) != 64 {
 		return errors.New("missing Live Text digest")
 	}
-	lib := strings.TrimPrefix(umbrella, "/")
-	starts := []string{"usr/lib/libhelloblur.dylib", "usr/lib/libHaoMetalShim.dylib"}
+	lib := strings.TrimPrefix(loadPath, "/")
+	starts := m.StartupLibraries
+	if len(starts) == 0 {
+		starts = []string{"usr/lib/libhelloblur.dylib", "usr/lib/libHaoMetalShim.dylib"}
+	}
 	b, err = sys.ReadFile(lib)
 	if errors.Is(err, os.ErrNotExist) {
 		var record struct{ Providers map[string]string }
@@ -223,7 +228,7 @@ func checkRuntime(sys interface {
 		if err != nil {
 			return err
 		}
-		if !bytes.Contains(b, []byte(umbrella+"\x00")) {
+		if !bytes.Contains(b, []byte(loadPath+"\x00")) {
 			return fmt.Errorf("%s does not load Live Text", p)
 		}
 		found = true

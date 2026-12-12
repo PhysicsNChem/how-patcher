@@ -22,7 +22,7 @@ func Producer() producer.Producer {
 		Family:      "runtime",
 		Package:     "producers/runtime/controlcenter",
 		Pure:        true,
-		Reads:       []string{"system", "pristine"},
+		Reads:       []string{"system", "pristine", "recipe"},
 		Writes:      []string{"system"},
 		HookRecipes: []string{"golden-gate-control-center-guards"},
 	}, func(ctx context.Context, req producer.Request) (producer.Result, error) {
@@ -62,13 +62,23 @@ func Producer() producer.Producer {
 			return producer.Result{}, err
 		}
 		defer os.RemoveAll(workDir)
-		out, facts, err := Make(ctx, target, apple, info, seal, workDir)
+		sp := DefaultSpec()
+		if recView := req.Views["recipe"]; recView != nil {
+			if raw, rerr := recView.ReadFile("guards.json"); rerr == nil {
+				parsed, perr := ParseSpec(raw)
+				if perr != nil {
+					return producer.Result{}, stopped(perr.Error(), perr)
+				}
+				sp = parsed
+			}
+		}
+		out, facts, err := MakeWithSpec(ctx, target, apple, info, seal, workDir, sp)
 		if err != nil {
 			var refused Refused
 			if !errors.As(err, &refused) {
 				return producer.Result{}, err
 			}
-			if already(target, apple) {
+			if alreadyWithSpec(target, apple, sp) {
 				return producer.Result{Lines: []string{fmt.Sprintf("cc-guards: %s already has the guards (%s); nothing written", Path, refused)}}, nil
 			}
 			return producer.Result{}, stopped(fmt.Sprintf("cc-guards: refused: %s; nothing written", refused), err)

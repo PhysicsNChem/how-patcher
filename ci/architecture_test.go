@@ -637,6 +637,10 @@ func TestRetiredLegacyArtifactsAbsent(t *testing.T) {
 		"release/order.txt",
 		"release/sets",
 		"release/assemblies",
+		"cryptex/seal/cachefix/data/prespecialization-26B131.json",
+		"patches/system/hao-runtime-fold.patch.json",
+		"patches/cryptex/golden-gate-shared-cache.patch.json",
+		"patches/cryptex/golden-gate-shared-cache-catalog.patch.json",
 	} {
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); !os.IsNotExist(err) {
 			t.Errorf("retired legacy artifact %s must not exist (ordering/selection lives in patches/*/*.patch.json and release/profiles/)", rel)

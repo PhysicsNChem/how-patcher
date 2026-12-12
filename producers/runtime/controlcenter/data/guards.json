@@ -1,0 +1,26 @@
+{
+  "uuid": "885273CFC3963570834A4A4048452FD9",
+  "original_sha256": "78e729cc88503073c448a3ba8e832416aecd791e99971c514e4ce5b4043a868d",
+  "base": 4294967296,
+  "eh_frame_end": 4303676340,
+  "cave": 4303676416,
+  "text_end": 4303683584,
+  "getter": 4297953260,
+  "release": 4297972584,
+  "steps": [
+    {"name": "expandStart",   "step": 4297967920, "self": 1, "module": 2,  "tag": 1},
+    {"name": "expandEnd",     "step": 4297968096, "self": 0, "module": 1,  "tag": 2},
+    {"name": "expanded",      "step": 4297968472, "self": 1, "module": 2,  "tag": 3},
+    {"name": "collapseStart", "step": 4297968648, "self": 1, "module": 2,  "tag": 5},
+    {"name": "collapseEnd",   "step": 4297968824, "self": 0, "module": 1,  "tag": 6},
+    {"name": "collapsed",     "step": 4297969152, "self": 1, "module": -1, "tag": 7}
+  ],
+  "sites": [
+    {"kind": "adrp_add", "at": 4297973076, "want": [4043309040, 2435105296], "step": "expandStart"},
+    {"kind": "bl",       "at": 4297972984, "want": [2550135610, 0],          "step": "expandEnd"},
+    {"kind": "adrp_add", "at": 4297972836, "want": [4043309040, 2435670544], "step": "expanded"},
+    {"kind": "adrp_add", "at": 4297972812, "want": [4043309040, 2435850768], "step": "collapseStart"},
+    {"kind": "b",        "at": 4297972804, "want": [402652189,  0],          "step": "collapseEnd"},
+    {"kind": "b",        "at": 4297972744, "want": [402652286,  0],          "step": "collapsed"}
+  ]
+}

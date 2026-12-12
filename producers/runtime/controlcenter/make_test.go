@@ -133,11 +133,24 @@ func TestMakeRefusesAnotherOriginal(t *testing.T) {
 	}
 	out, facts, err := Make(context.Background(), fat, fat, nil, nil, t.TempDir())
 	var refused Refused
-	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "the original is not 26B131's ControlCenter (sha256 "+work.SHA256(fat)+")") || out != nil || facts != nil {
+	if !errors.As(err, &refused) || !strings.Contains(err.Error(), "sha256 "+work.SHA256(fat)+" does not match guard spec") || out != nil || facts != nil {
 		t.Fatal(err)
 	}
 	if already(fat, fat) {
 		t.Fatal("another original counts as guarded")
+	}
+}
+
+func TestPatchWithCustomSpec(t *testing.T) {
+	sp := DefaultSpec()
+	sp.UUID = "11223344556677889900AABBCCDDEEFF"
+	data, _ := synthetic(sp.UUID, nil)
+	if _, _, err := Patch(data); err == nil {
+		t.Fatal("default spec unexpectedly accepted custom UUID")
+	}
+	out, guards, err := PatchWithSpec(data, sp)
+	if err != nil || len(guards) != len(sp.Steps) || len(out) != len(data)+guardGrow {
+		t.Fatalf("PatchWithSpec failed for custom UUID: err=%v guards=%d", err, len(guards))
 	}
 }
 

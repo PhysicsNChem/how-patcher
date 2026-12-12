@@ -165,10 +165,10 @@ func TestEFIOpenCoreBaseAndDeclarativeConfigDelta(t *testing.T) {
 	}
 }
 
-// TestAll69Schema3PatchesParityAndPlan verifies all 69 categorized *.patch.json files across
+// TestAllSchema3PatchesParityAndPlan verifies all 66 categorized *.patch.json files across
 // patches/{system,kernel,cryptex,metal,intel,efi,recovery}/: every edit spec valid, every late
 // op typed, proven_on traces present, and clean MacBookPro9,2 plans with zero cycles or stage inversions.
-func TestAll69Schema3PatchesParityAndPlan(t *testing.T) {
+func TestAllSchema3PatchesParityAndPlan(t *testing.T) {
 	repoRoot := filepath.Join("..", "..")
 	patchesDir := filepath.Join(repoRoot, "patches")
 
@@ -176,8 +176,8 @@ func TestAll69Schema3PatchesParityAndPlan(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Discover(%s): %v", patchesDir, err)
 	}
-	if len(all) != 69 {
-		t.Fatalf("expected 69 schema 3 patches, got %d", len(all))
+	if len(all) != 66 {
+		t.Fatalf("expected 66 schema 3 patches, got %d", len(all))
 	}
 
 	byID := make(map[string]*schema3.Patch, len(all))

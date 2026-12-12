@@ -28,9 +28,9 @@ type layout struct {
 func synthetic(uuid string, extra []byte) ([]byte, layout) {
 	text := make([]byte, guardText-guardBase)
 	for _, s := range guardSites {
-		le.PutUint32(text[s.at-guardBase:], s.want[0])
-		if s.kind == "adrp_add" {
-			le.PutUint32(text[s.at-guardBase+4:], s.want[1])
+		le.PutUint32(text[s.At-guardBase:], s.Want[0])
+		if s.Kind == "adrp_add" {
+			le.PutUint32(text[s.At-guardBase+4:], s.Want[1])
 		}
 	}
 	var fs []byte
@@ -140,24 +140,24 @@ func TestSixStubsInTheCaveAndEverySiteGoesToItsStub(t *testing.T) {
 	}
 	at, steps := map[string]uint64{}, map[string]uint64{}
 	for k, g := range guards {
-		if g.At != guardCave+stubSize*uint64(k) || g.Name != guardSteps[k].name {
+		if g.At != guardCave+stubSize*uint64(k) || g.Name != guardSteps[k].Name {
 			t.Fatalf("%v", guards)
 		}
-		at[g.Name], steps[g.Name] = g.At, guardSteps[k].step
+		at[g.Name], steps[g.Name] = g.At, guardSteps[k].Step
 	}
 	if len(guards) != 6 {
 		t.Fatalf("%v", guards)
 	}
 	for _, s := range guardSites {
-		w0, w1 := le.Uint32(out[s.at-guardBase:]), le.Uint32(out[s.at-guardBase+4:])
-		switch s.kind {
+		w0, w1 := le.Uint32(out[s.At-guardBase:]), le.Uint32(out[s.At-guardBase+4:])
+		switch s.Kind {
 		case "adrp_add":
-			if adrpAddTarget(w0, w1, s.at) != at[s.step] {
-				t.Errorf("%s: %#x", s.step, adrpAddTarget(w0, w1, s.at))
+			if adrpAddTarget(w0, w1, s.At) != at[s.Step] {
+				t.Errorf("%s: %#x", s.Step, adrpAddTarget(w0, w1, s.At))
 			}
 		default:
-			if want := map[string]uint32{"bl": 0x25, "b": 0x05}[s.kind]; w0>>26 != want || branchTarget(w0, s.at) != at[s.step] {
-				t.Errorf("%s: %08x", s.step, w0)
+			if want := map[string]uint32{"bl": 0x25, "b": 0x05}[s.Kind]; w0>>26 != want || branchTarget(w0, s.At) != at[s.Step] {
+				t.Errorf("%s: %08x", s.Step, w0)
 			}
 		}
 	}
@@ -178,19 +178,19 @@ func TestOnlyTheCaveAndTheSitesChangeInText(t *testing.T) {
 		t.Fatal(err)
 	}
 	allowed := map[int]bool{}
-	for i := guardCave - guardBase; i < guardCave-guardBase+6*stubSize; i++ {
+	for i := int(guardCave - guardBase); i < int(guardCave-guardBase)+6*stubSize; i++ {
 		allowed[i] = true
 	}
 	for _, s := range guardSites {
 		n := 4
-		if s.kind == "adrp_add" {
+		if s.Kind == "adrp_add" {
 			n = 8
 		}
 		for i := range n {
-			allowed[int(s.at-guardBase)+i] = true
+			allowed[int(s.At-guardBase)+i] = true
 		}
 	}
-	for i := 32 + int(le.Uint32(data[20:])); i < guardText-guardBase; i++ {
+	for i := 32 + int(le.Uint32(data[20:])); i < int(guardText-guardBase); i++ {
 		if out[i] != data[i] && !allowed[i] {
 			t.Fatalf("byte %#x changed", i)
 		}
@@ -246,8 +246,8 @@ func TestRefusals(t *testing.T) {
 	refused(t, "another program", other, "LC_UUID 00000000000000000000000000000000, not 885273CFC3963570834A4A4048452FD9")
 	for _, s := range guardSites {
 		bad := bytes.Clone(data)
-		bad[s.at-guardBase] ^= 1
-		refused(t, "a changed word at "+s.step, bad, "not the expected ones")
+		bad[s.At-guardBase] ^= 1
+		refused(t, "a changed word at "+s.Step, bad, "not the expected ones")
 	}
 	bad := bytes.Clone(data)
 	bad[guardCave-guardBase+100] = 1
@@ -391,10 +391,10 @@ func TestStubWordsAreTheAssembly(t *testing.T) {
 	dir := t.TempDir()
 	for _, s := range guardSteps {
 		module := "mov x19, #0"
-		if s.module >= 0 {
-			module = fmt.Sprintf("mov x19, x%d", s.module)
+		if s.Module >= 0 {
+			module = fmt.Sprintf("mov x19, x%d", s.Module)
 		}
-		src := strings.NewReplacer("{self}", fmt.Sprintf("x%d", s.self), "{tag}", fmt.Sprint(s.tag), "{module}", module,
+		src := strings.NewReplacer("{self}", fmt.Sprintf("x%d", s.Self), "{tag}", fmt.Sprint(s.Tag), "{module}", module,
 			"GETTER", "_getter", "RELEASE", "_release", "STEP", "_step").Replace(asm)
 		in, obj := filepath.Join(dir, "s.s"), filepath.Join(dir, "s.o")
 		if err := os.WriteFile(in, []byte(".text\n.p2align 2\n"+src), 0644); err != nil {
@@ -432,7 +432,7 @@ func TestStubWordsAreTheAssembly(t *testing.T) {
 				mask = 0xfc000000
 			}
 			if w&mask != got&mask {
-				t.Errorf("%s word %d: %08x, assembled %08x", s.name, k, got, w)
+				t.Errorf("%s word %d: %08x, assembled %08x", s.Name, k, got, w)
 			}
 		}
 	}

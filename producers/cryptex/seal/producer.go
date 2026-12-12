@@ -39,7 +39,7 @@ func Producers(w Wiring) []producer.Producer {
 			Reads:        []string{"system", "preboot", "data", "recipe", "rosetta", "cache", "families", "driverkit"},
 			Writes:       []string{"system", "preboot", "data"},
 			HookRecipes:  []string{"golden-gate-userspace", "golden-gate-shared-cache-install"},
-			StageRecipes: []string{"golden-gate-userspace", "golden-gate-shared-cache", "golden-gate-shared-cache-catalog", "golden-gate-shared-cache-install"},
+			StageRecipes: []string{"golden-gate-userspace", "golden-gate-shared-cache-install"},
 			BuildRecipes: []string{"golden-gate-userspace", "golden-gate-shared-cache-install"},
 			ReadFromShare: map[string]string{
 				"golden-gate-userspace": "golden_gate_userspace\nhao_runtime\n",
@@ -48,7 +48,7 @@ func Producers(w Wiring) []producer.Producer {
 				"golden-gate-userspace": {
 					{Src: "cryptex/seal/cachefix/data/compat-locators.json", Dst: "compat-locators.json"},
 					{Src: "cryptex/seal/cachefix/data/model-gates.json", Dst: "model-gates.json"},
-					{Src: "cryptex/seal/cachefix/data/prespecialization-26B131.json", Dst: "prespecialization.json"},
+					{Src: "cryptex/seal/cachefix/data/prespecialization.json", Dst: "prespecialization.json"},
 				},
 			},
 		}, func(ctx context.Context, req producer.Request) (producer.Result, error) {

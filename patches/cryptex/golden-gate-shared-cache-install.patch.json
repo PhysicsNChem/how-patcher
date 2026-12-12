@@ -7,7 +7,6 @@
   "pack": "base",
   "stage": "oclp-hook",
   "variant": "cache-install",
-  "replaces": "golden-gate-shared-cache-catalog",
   "after": [
     {
       "patch": "golden-gate-userspace",

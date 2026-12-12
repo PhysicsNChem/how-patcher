@@ -2,8 +2,6 @@ package make
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -54,56 +52,6 @@ func TestChains(t *testing.T) {
 	if w := Chain(after, []string{"kernel", "z-edit"}, nil); len(w.Problems) != 1 || !strings.Contains(w.Problems[0], "made during the build") {
 		t.Errorf("an edit of a file made during the build: %v", w.Problems)
 	}
-}
-
-func TestConvert(t *testing.T) {
-	in := fixture()
-	old := spec(t, `{"id":"flag","kind":"literal","base":"_one","limit":16,"find":"B0 01 5D","replace":"B0 00 5D","reason":"the flag is off"}`,
-		`,"expect":{"`+work.SHA256(in)+`":"`+strings.Repeat("0", 64)+`"}`)
-	files, err := Convert("fixture", old)
-	if err != nil || len(files) != 1 || files[0].Spec.Kind != patch.KindBytes || files[0].Spec.Holds != patch.Ours || files[0].Spec.Expect != nil {
-		t.Fatalf("%v %+v", err, files)
-	}
-	proof, err := Prove(context.Background(), "test", old, files[0].Spec, in, nil)
-	if err != nil || !proof.Equal || proof.Expect != "differs" || files[0].Spec.Results[proof.Input].SHA256 != proof.Output {
-		t.Fatalf("%v %+v", err, proof)
-	}
-	raw, _ := files[0].Spec.Marshal()
-	again, err := ReadSpec(raw)
-	if err != nil || again.Results[proof.Input].Size != int64(len(in)) {
-		t.Fatalf("the written file does not read back: %v", err)
-	}
-	// The files of the repository: every spec reads and converts as format 2.
-	specs, _ := filepath.Glob("../../patches/*/changes/*.json")
-	legacy, _ := filepath.Glob("../../patches/*/edits/*.json")
-	specs = append(specs, legacy...)
-	if len(specs) == 0 {
-		t.Skip("the recipes are not beside this module")
-	}
-	kinds := map[string]int{}
-	for _, path := range specs {
-		raw, _ := os.ReadFile(path)
-		s, err := ReadSpec(raw)
-		if err != nil {
-			t.Errorf("%s: %v", path, err)
-			continue
-		}
-		if s.Format == 2 {
-			kinds[s.Kind]++
-			continue
-		}
-		files, err := Convert(strings.TrimSuffix(filepath.Base(path), ".json"), s)
-		if err != nil || len(files) == 0 {
-			t.Errorf("%s: %v", path, err)
-		}
-		for _, f := range files {
-			kinds[f.Spec.Kind]++
-		}
-	}
-	if kinds[patch.KindBytes] == 0 || kinds[patch.KindDoc] == 0 || kinds[patch.KindLate] == 0 {
-		t.Errorf("kinds %v", kinds)
-	}
-	t.Log(len(specs), "specs became", kinds)
 }
 
 func TestFromChainLinksEachRecipeToTheOneBefore(t *testing.T) {

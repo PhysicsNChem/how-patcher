@@ -165,7 +165,7 @@ func newFixture(t *testing.T, w *world, cache bool) *fixture {
 		filepath.Join(c.current, "os.clone.dmg"):                             "the earlier OS image",
 		filepath.Join(c.current, "app.dmg"):                                  "the earlier App image",
 		filepath.Join(recipe, "inputs/golden_gate_userspace/userspace.json"): `{"unit": "u", "build": "26B131", "components": {"os": {"size": 1}}}`,
-		filepath.Join(recipe, "prespecialization-26B131.json"):               `{"cache_uuid": "` + strings.Repeat("AB", 16) + `", "overridden": [], "descriptor_slots_dropped": {"a": 2}, "blocked": {"apple_entries": 0}, "files": {}}`,
+		filepath.Join(recipe, "prespecialization.json"):               `{"cache_uuid": "` + strings.Repeat("AB", 16) + `", "overridden": [], "descriptor_slots_dropped": {"a": 2}, "blocked": {"apple_entries": 0}, "files": {}}`,
 		filepath.Join(recipe, "inputs/hao_runtime/embed/manifest.json"): fmt.Sprintf(`{"files": [{"path": "%s", "stub": "stubs/helper.stub", "source_sha256": %q,
  "result_sha256": %q, "bound": [{"slot": -1, "file": "%susr/libexec/Info.plist", "sha256": %q}]},
  {"path": "System/Applications/Other.app/Contents/MacOS/Other", "stub": "stubs/helper.stub"},

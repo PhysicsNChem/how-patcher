@@ -27,7 +27,11 @@ func Producers() []producer.Producer {
 			if sysView == nil || sysView.Root() == nil {
 				return producer.Result{}, errors.New("aot.look: read-only system view is required")
 			}
-			s, err := Look(ctx, req.Report, sysView.Root())
+			var opts LookOptions
+			if ls, ok := req.Settings.(producer.AOTLookSettings); ok {
+				opts = LookOptions{List: ls.ListPath, Dir: ls.Dir, CPU: ls.CPU}
+			}
+			s, err := LookWithOptions(ctx, req.Report, sysView.Root(), opts)
 			if err != nil {
 				return producer.Result{}, err
 			}
@@ -65,6 +69,10 @@ func Producers() []producer.Producer {
 			if !ok {
 				return producer.Result{}, fmt.Errorf("aot.install: expected AOTInstallSettings, got %T", req.Settings)
 			}
+			cacheDir := ir.Dir
+			if cacheDir == "" {
+				cacheDir = Dir
+			}
 			var arts []artifact.Artifact
 			var entries []delta.Entry
 			for _, p := range ir.Programs {
@@ -81,7 +89,7 @@ func Producers() []producer.Producer {
 				if st, serr := scratchView.Stat(name); serr == nil {
 					mode = st.Mode().Perm() & 0o755
 				}
-				rel := path.Join(Dir, name)
+				rel := path.Join(cacheDir, name)
 				dst := filepath.Join(req.StageDir, filepath.FromSlash(rel))
 				if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 					return producer.Result{}, err
@@ -111,7 +119,7 @@ func Producers() []producer.Producer {
 				})
 				for _, old := range []string{uuid + ".aot9", uuid + ".aot9.sha256"} {
 					entries = append(entries, delta.Entry{
-						Path:   path.Join(Dir, old),
+						Path:   path.Join(cacheDir, old),
 						Verb:   delta.VerbRemoved,
 						Kind:   delta.KindFile,
 						Patch:  "aot-caches",

@@ -22,6 +22,7 @@ import (
 	"os"
 	"path"
 	"runtime"
+	"strconv"
 	"strings"
 
 	"golang.org/x/sync/errgroup"
@@ -69,12 +70,51 @@ func (s Survey) Line() string {
 		s.Listed, s.Valid, len(s.Stale), len(s.Missing), s.Native, s.Absent, s.Unsigned, s.Again)
 }
 
-// Look reads every program usr/lib/hao/aot-list names in SYS and the cache of its arm64 slice, and says which caches
-// the runtime would not take: as checkAOTCaches keeps them (this libhao, a cdhash identity, the baseline CPU), and bound
-// to the cdhash the program has now. A System without the list has nothing to look at.
+// LookOptions parameterizes Look so non-default AOT list paths, cache
+// directories, and CPU feature masks require no code changes.
+type LookOptions struct {
+	List string
+	Dir  string
+	CPU  string // "baseline" (default, 0x1f), "haswell" (0xff), or hex mask "0x..."
+}
+
+func resolveCPUMask(cpu string) (uint64, error) {
+	switch strings.ToLower(strings.TrimSpace(cpu)) {
+	case "", "baseline":
+		return cpuBaseline, nil
+	case "haswell":
+		return 0xff, nil
+	default:
+		v, err := strconv.ParseUint(strings.TrimPrefix(strings.ToLower(strings.TrimSpace(cpu)), "0x"), 16, 64)
+		if err != nil || v == 0 {
+			return 0, fmt.Errorf("unknown AOT CPU profile %q", cpu)
+		}
+		return v, nil
+	}
+}
+
+// Look reads every program usr/lib/hao/aot-list names in SYS and checks its cache under default options.
 func Look(ctx context.Context, rep *work.Report, sys *os.Root) (Survey, error) {
+	return LookWithOptions(ctx, rep, sys, LookOptions{})
+}
+
+// LookWithOptions reads every program in opts.List (default List) in SYS and checks each arm64 slice's cache in
+// opts.Dir (default Dir) against opts.CPU (default baseline).
+func LookWithOptions(ctx context.Context, rep *work.Report, sys *os.Root, opts LookOptions) (Survey, error) {
 	var s Survey
-	list, err := sys.ReadFile(List)
+	listPath := opts.List
+	if listPath == "" {
+		listPath = List
+	}
+	cacheDir := opts.Dir
+	if cacheDir == "" {
+		cacheDir = Dir
+	}
+	cpuMask, err := resolveCPUMask(opts.CPU)
+	if err != nil {
+		return s, err
+	}
+	list, err := sys.ReadFile(listPath)
 	if errors.Is(err, fs.ErrNotExist) {
 		return s, nil
 	}
@@ -106,7 +146,7 @@ func Look(ctx context.Context, rep *work.Report, sys *os.Root) (Survey, error) {
 			if err := context.Cause(gctx); err != nil {
 				return err
 			}
-			f, err := look(sys, rel, gen)
+			f, err := look(sys, rel, gen, cacheDir, cpuMask)
 			if err != nil {
 				return fmt.Errorf("%s: %w", rel, err)
 			}
@@ -166,7 +206,7 @@ type finding struct {
 	why  string
 }
 
-func look(sys *os.Root, rel, gen string) (finding, error) {
+func look(sys *os.Root, rel, gen, cacheDir string, cpuMask uint64) (finding, error) {
 	if st, err := sys.Lstat(rel); err != nil || !st.Mode().IsRegular() {
 		return finding{kind: absent}, nil // the runtime counts it "listed but not present"
 	}
@@ -194,14 +234,14 @@ func look(sys *os.Root, rel, gen string) (finding, error) {
 	if err != nil {
 		return finding{}, fmt.Errorf("its signature: %w", err)
 	}
-	h, err := header(sys, uuid)
+	h, err := header(sys, cacheDir, uuid)
 	if errors.Is(err, fs.ErrNotExist) {
 		return finding{missing, uuid, "no cache"}, nil
 	}
 	if err != nil {
 		return finding{}, err
 	}
-	if why := h.differs(uuid, gen, sig.HashType, sig.CDHash); why != "" {
+	if why := h.differsWithMask(uuid, gen, sig.HashType, sig.CDHash, cpuMask); why != "" {
 		return finding{stale, uuid, why}, nil
 	}
 	return finding{kind: valid, uuid: uuid}, nil
@@ -234,8 +274,8 @@ func guestSlice(slices []codesig.Slice) []byte {
 // Header is the part of a cache's header that says what it belongs to.
 type Header []byte
 
-func header(sys *os.Root, uuid string) (Header, error) {
-	f, err := sys.Open(path.Join(Dir, uuid+".aot"))
+func header(sys *os.Root, cacheDir, uuid string) (Header, error) {
+	f, err := sys.Open(path.Join(cacheDir, uuid+".aot"))
 	if err != nil {
 		return nil, err
 	}
@@ -251,8 +291,12 @@ func header(sys *os.Root, uuid string) (Header, error) {
 }
 
 // differs says why the cache with header H is not the one for the guest UUID signed with the cdhash CDHASH of hash type
-// HASHTYPE, under the libhao GEN; "" when it is.
+// HASHTYPE, under the libhao GEN and default baseline CPU mask; "" when it is.
 func (h Header) differs(uuid, gen string, hashType uint8, cdhash []byte) string {
+	return h.differsWithMask(uuid, gen, hashType, cdhash, cpuBaseline)
+}
+
+func (h Header) differsWithMask(uuid, gen string, hashType uint8, cdhash []byte, cpuMask uint64) string {
 	le := binary.LittleEndian
 	switch {
 	case len(h) < headerSize || string(h[:8]) != "HAOAOT2\x00" || le.Uint32(h[8:]) != 10 || le.Uint32(h[12:]) != headerSize:
@@ -263,7 +307,7 @@ func (h Header) differs(uuid, gen string, hashType uint8, cdhash []byte) string 
 		return "made by another libhao"
 	case le.Uint32(h[96:]) != idCDHash:
 		return "not bound to a cdhash"
-	case le.Uint64(h[136:])&^cpuBaseline != 0:
+	case le.Uint64(h[136:])&^cpuMask != 0:
 		return "made for a newer CPU"
 	case le.Uint32(h[100:]) != uint32(hashType) || !bytes.Equal(h[104:124], cdhash):
 		return fmt.Sprintf("bound to cdhash %x, the program is signed %x", h[104:124], cdhash)

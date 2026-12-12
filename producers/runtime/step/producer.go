@@ -30,8 +30,8 @@ func Producers() []producer.Producer {
 			Pure:         true,
 			Reads:        []string{"system", "recipe"},
 			Writes:       []string{"system"},
-			HookRecipes:  []string{"hao-runtime", "hao-runtime-fold", "hao-runtime-fold-catalog"},
-			StageRecipes: []string{"hao-runtime", "hao-runtime-fold", "hao-runtime-fold-catalog"},
+			HookRecipes:  []string{"hao-runtime", "hao-runtime-fold-catalog"},
+			StageRecipes: []string{"hao-runtime", "hao-runtime-fold-catalog"},
 			ReadFromShare: map[string]string{
 				"hao-runtime": "hao_runtime\n",
 			},

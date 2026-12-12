@@ -7,7 +7,7 @@
   "pack": "base",
   "stage": "oclp-hook",
   "variant": "cache-catalog",
-  "replaces": "hao-runtime-fold",
+  "replaces": "hao-runtime",
   "order_group": "image",
   "order_rank": 100,
   "tests": [

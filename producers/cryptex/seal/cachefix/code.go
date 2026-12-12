@@ -460,7 +460,7 @@ type Prespecialization struct {
 
 // Regenerate says how the prespecialization edits are made again.
 const Regenerate = "the shared-cache generator: make prespecialization-overrides CACHE_MAIN --overridden LIST " +
-	"--output RECIPE.json, then src/prespecialization-26B131.json and edits/cache-*.json"
+	"--output RECIPE.json, then prespecialization.json"
 
 // PlanPrespecialization is the data's edits for the cache family in DIR after its UUID and the bytes at every site
 // were checked. Every file of the data is in the plan.
