@@ -34,5 +34,5 @@ var producerStamps = map[string]string{
 	"producers/runtime/archive":             "e7bd594ca746fd611b52e15a96990e1d6e141dd1ca1605ca379e24097cfa5118",
 	"producers/runtime/controlcenter":       "a7eff5e29618c292188a835d59ccc389d18aeeb6548369103efd6faf5c5a1f28",
 	"producers/runtime/identity":            "368402a5b4127db025da1eba766b0957c2a40d984400c177ed510761b1d309cd",
-	"producers/runtime/step":                "e9e79c3d6cf888b13d9425bf80536596c3fdbc0da47c2e5d42d77c8dc3b279b4",
+	"producers/runtime/step":                "46437860410e69c7625ccbab371fd924dd9cf97fc648b5d77dd4c642d94b73fb",
 }

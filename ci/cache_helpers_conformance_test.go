@@ -686,7 +686,7 @@ INSERT INTO SessionCache VALUES ('drop-me');
 		{name: "diag/cache-dirs.tsv", data: []byte("501\t" + lsUserCache + "\n")},
 		{name: "diag/folders.txt", data: []byte("755 0 0 - private/var/folders/ab\n700 501 20 - " + lsUserCache + "\n")},
 		{name: "diag/system.txt", data: []byte("ProductVersion:\t27.0\nBuildVersion:\t26B131\n")},
-		{name: lsUserDir0 + "/com.apple.LaunchServices-448-v2.csstore", data: []byte("BAD-/Users/harvestacct-LEAK"), mode: 0o644, uid: 501},
+		{name: lsUserDir0 + "/com.apple.LaunchServices-448-v2.csstore", data: []byte("BAD-harvestacct-LEAK"), mode: 0o644, uid: 501},
 	})
 	if _, err := workertest.Step(context.Background(), func(ctx context.Context, rep *work.Report) error {
 		_, _, rerr := assemble.DispatchSeedsHelper(ctx, producer.Default(), rep, workerBin, workerSHA,

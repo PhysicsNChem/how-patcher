@@ -328,7 +328,8 @@ func checkRecordDir(system, recordPath string) error {
 	dir, _, err := dirAt(top, parts)
 	top.Close()
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ENOENT) {
+		var oe *osError
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ENOENT) || (errors.As(err, &oe) && oe.errno == unix.ENOENT) {
 			return nil
 		}
 		return err
