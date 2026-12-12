@@ -189,6 +189,18 @@ func registerTestDoubles(reg *producer.Registry) {
 		Family:      "cryptex",
 		Pure:        true,
 		HookRecipes: []string{"golden-gate-userspace", "golden-gate-shared-cache-install"},
+		ReadFromShare: map[string]string{
+			"golden-gate-userspace": "golden_gate_userspace\nhao_runtime\n",
+		},
+	}, func(context.Context, producer.Request) (producer.Result, error) {
+		return producer.Result{}, nil
+	}))
+
+	register(producer.NewFunc(producer.Spec{
+		Name:        producer.OpRuntimeEmbed,
+		Family:      "runtime",
+		Pure:        true,
+		HookRecipes: []string{"hao-runtime", "hao-runtime-fold-catalog"},
 	}, func(context.Context, producer.Request) (producer.Result, error) {
 		return producer.Result{}, nil
 	}))

@@ -529,12 +529,13 @@ func TestRecipeStepsFollowSchema3Plan(t *testing.T) {
 	}
 	// a kit's own cache recipe is one step of this program, at the install layer's turn: nothing to go on from
 	split := b.Config
-	hooks[2] = pyjson.New().Set("name", cacheRecipe).Set("kc_hook", "/staged/cache/kc-hook.sh")
-	b.Config = c.with("hooks", hooks).with("cache_rebuild_hook", cacheRecipe)
+	const testCacheHook = "golden-gate-shared-cache-install"
+	hooks[2] = pyjson.New().Set("name", testCacheHook).Set("kc_hook", "/staged/cache/kc-hook.sh")
+	b.Config = c.with("hooks", hooks).with("cache_rebuild_hook", testCacheHook)
 	b.Config.kitDir = "/kit"
 	a, _, err = b.prepare()
 	must(t, err)
-	if got := itemSteps(a.items["cache-install"]); len(a.items["cache-build"]) != 0 || got[0] != "recipe "+cacheRecipe+" install" {
+	if got := itemSteps(a.items["cache-install"]); len(a.items["cache-build"]) != 0 || got[0] != "recipe "+testCacheHook+" install" {
 		t.Fatalf("a kit's cache layers: %v, %v", itemSteps(a.items["cache-build"]), got)
 	}
 	b.Config = split

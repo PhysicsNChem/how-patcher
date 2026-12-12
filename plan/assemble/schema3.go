@@ -64,13 +64,7 @@ func (a *assembler) schema3Patch(id string) *schema3.Patch {
 	if a.schema3ByID == nil {
 		return nil
 	}
-	if p := a.schema3ByID[id]; p != nil {
-		return p
-	}
-	if id == "golden-gate-hd4000-planes" {
-		return a.schema3ByID["hd4000-planes"]
-	}
-	return nil
+	return a.schema3ByID[id]
 }
 
 func (a *assembler) schema3Source() schema3.SourceResolver {

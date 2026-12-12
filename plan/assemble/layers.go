@@ -512,10 +512,10 @@ func (a *assembler) preflight(ctx context.Context) error {
 	needsCryptex := false
 	for _, h := range a.config.Hooks {
 		op, _ := producer.Default().HookOp(h.Name)
-		if a.build.machine == "arm64" && (op == producer.OpRuntimeEmbed || runtimeRecipes[h.Name] || (op == producer.OpKernelLink && a.build.darwin >= 26)) {
+		if a.build.machine == "arm64" && (isRuntimeEmbedHook(h.Name) || (op == producer.OpKernelLink && a.build.darwin >= 26)) {
 			needsRosetta = true
 		}
-		if op == producer.OpCryptexSeal && h.Name != cacheRecipe {
+		if isUserspaceHook(h.Name) {
 			needsCryptex = true
 		}
 	}
@@ -770,7 +770,10 @@ func (a *assembler) recipeItems() (map[string][]item, error) {
 	}
 
 	isLayerHandled := func(name string) bool {
-		return strings.HasPrefix(name, "oclp-") || name == "golden-gate-model-gates-mbp92"
+		if p := a.schema3Patch(name); p != nil {
+			return p.IsDSCOnly() || p.IsHardwareLayer()
+		}
+		return false
 	}
 	for _, h := range a.config.Hooks {
 		if a.config.kitDir != "" && isLayerHandled(h.Name) {
@@ -819,7 +822,7 @@ func (a *assembler) recipeItems() (map[string][]item, error) {
 		}
 		hooks("cache-install", rest)
 	}
-	if a.config.kitDir != "" && slices.ContainsFunc(a.config.Hooks, func(h Hook) bool { return runtimeRecipes[h.Name] }) {
+	if a.config.kitDir != "" && slices.ContainsFunc(a.config.Hooks, func(h Hook) bool { return isRuntimeEmbedHook(h.Name) }) {
 		// after the last recipe that signs a program again, before the snapshot seals the System
 		items[last] = append(items[last], item{step: stepAOT, recipe: "AOT caches", kind: "aot"})
 	}

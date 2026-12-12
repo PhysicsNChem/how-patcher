@@ -18,6 +18,16 @@ func TestRecipeHelperStagingWithoutPython(t *testing.T) {
 			Name:        producer.OpCryptexSeal,
 			Family:      "cryptex",
 			HookRecipes: []string{"golden-gate-userspace", "golden-gate-shared-cache-install"},
+			ReadFromShare: map[string]string{
+				"golden-gate-userspace": "golden_gate_userspace\nhao_runtime\n",
+			},
+		}, func(context.Context, producer.Request) (producer.Result, error) { return producer.Result{}, nil }))
+	}
+	if _, ok := producer.Default().Get(producer.OpKernelLink); !ok {
+		producer.Default().MustRegister(producer.NewFunc(producer.Spec{
+			Name:        producer.OpKernelLink,
+			Family:      "kernel",
+			HookRecipes: []string{"darwin27-kernel"},
 		}, func(context.Context, producer.Request) (producer.Result, error) { return producer.Result{}, nil }))
 	}
 	if _, ok := producer.Default().Get(producer.OpOpenCoreBindRepairs); !ok {

@@ -10,6 +10,10 @@
     {
       "patch": "golden-gate-userspace",
       "reason": "Driver binary comes from the OCLP Ivy Bridge files"
+    },
+    {
+      "patch": "golden-gate-metal-argbuf",
+      "reason": "Chains HD 4000 Metal driver binary edits after golden-gate-metal-argbuf"
     }
   ],
   "order_group": "image",

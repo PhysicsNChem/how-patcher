@@ -19,10 +19,6 @@ import (
 	engine "github.com/lythka/hao/plan/sys"
 )
 
-// cacheRecipe is the recipe whose turn the cryptex step waits for when the set has it: the rebuild reads the System
-// files of every recipe before it.
-const cacheRecipe = "golden-gate-shared-cache-install"
-
 func hookDir(it item) string {
 	if it.folder != "" {
 		return it.folder
@@ -50,9 +46,28 @@ func isKernelLinkHook(recipe string) bool {
 	return ok && op == producer.OpKernelLink
 }
 
+func isRuntimeEmbedHook(recipe string) bool {
+	op, ok := producer.Default().HookOp(recipe)
+	return ok && op == producer.OpRuntimeEmbed
+}
+
+func isControlCenterHook(recipe string) bool {
+	op, ok := producer.Default().HookOp(recipe)
+	return ok && op == producer.OpControlCenterGuards
+}
+
 func isUserspaceHook(recipe string) bool {
 	op, ok := producer.Default().HookOp(recipe)
-	return ok && op == producer.OpCryptexSeal && recipe != cacheRecipe
+	if !ok || op != producer.OpCryptexSeal {
+		return false
+	}
+	_, hasShare := producer.Default().ReadFromShare(recipe)
+	return hasShare
+}
+
+func isCacheRebuildHook(recipe string) bool {
+	op, ok := producer.Default().HookOp(recipe)
+	return ok && op == producer.OpCryptexSeal && !isUserspaceHook(recipe)
 }
 
 func (a *assembler) runNativeHook(ctx context.Context, rep *work.Report, it item) error {
@@ -310,7 +325,7 @@ func (a *assembler) runCryptexSeal(ctx context.Context, rep *work.Report, it ite
 		switch {
 		case isUserspaceHook(h.Name):
 			userspaceDir = hookPath(h)
-		case h.Name == cacheRecipe:
+		case isCacheRebuildHook(h.Name):
 			cacheRecipeDir = hookPath(h)
 		}
 	}

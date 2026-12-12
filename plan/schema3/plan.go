@@ -1,6 +1,7 @@
 package schema3
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -31,8 +32,17 @@ type SelectOptions struct {
 	// StrictRefs rejects any After dependency referencing a patch ID not present in the catalog.
 	StrictRefs bool
 	// CheckWriteConflicts rejects two selected patches in the same stage that write/edit/remove
-	// the same path without an explicit ordering edge (After or distinct OrderGroup/OrderRank).
+	// the same path without an explicit After dependency (order_group/order_rank alone never
+	// legitimizes unrelated conflicting writers).
 	CheckWriteConflicts bool
+	// AvailableRows supplies the inventory of verified input rows for operational "inventory" tests.
+	AvailableRows map[string]bool
+	// TargetRoot optionally supplies a target filesystem root for operational "bytes" tests during Plan.
+	TargetRoot string
+	// Source optionally supplies a SourceResolver for operational "bytes" tests during Plan.
+	Source SourceResolver
+	// HasProducer optionally checks whether a late op's backing producer is registered for operational "producer" tests.
+	HasProducer func(lateOp string) bool
 }
 
 // SelectByIDs resolves an explicit list of patch IDs against a loaded catalog,
@@ -215,6 +225,28 @@ func Plan(patches []*Patch, env TargetEnv, opts SelectOptions) (*PlanResult, err
 			continue
 		}
 
+		if len(p.Tests) > 0 {
+			installedByPatch := make(map[string]bool, len(p.Install))
+			for _, ins := range p.Install {
+				installedByPatch[ins.To] = true
+			}
+			evalCtx := TestContext{
+				AvailableRows:    opts.AvailableRows,
+				TargetRoot:       opts.TargetRoot,
+				Source:           opts.Source,
+				HasProducer:      opts.HasProducer,
+				InstalledByPatch: installedByPatch,
+			}
+			if err := EvaluateTests(context.Background(), p, evalCtx); err != nil {
+				skipped = append(skipped, SkippedPatch{
+					ID:     p.ID,
+					Status: p.Status,
+					Reason: "applicability test failed: " + err.Error(),
+				})
+				continue
+			}
+		}
+
 		if opts.Release && opts.RequireProof && p.Status == delta.StatusTested {
 			if !hasMatchingProof(p, env) {
 				return nil, fmt.Errorf("release requires proven_on record for tested patch %q on os=%s donor=%s", p.ID, env.OS, env.Donor)
@@ -329,15 +361,25 @@ func topoSortByStage(candidates []*Patch, checkConflicts bool) ([]*Patch, error)
 		for _, p := range group {
 			inDegree[p.ID] = 0
 		}
+		afterDependents := make(map[string][]string, len(group))
 		for _, p := range group {
 			for _, dep := range p.After {
 				if _, inStage := groupMap[dep.Patch]; inStage {
 					addEdge(dep.Patch, p.ID)
+					afterDependents[dep.Patch] = append(afterDependents[dep.Patch], p.ID)
 				}
 			}
 		}
 
-		// Derive strict ordering edges from OrderGroup / OrderRank (rejecting ambiguous equal ranks).
+		// Write-conflict verification runs STRICTLY on explicit After dependencies so
+		// OrderGroup/OrderRank tie-breakers can never silently legitimize unrelated conflicting writers.
+		if checkConflicts {
+			if err := checkStageWriteConflicts(stage, group, afterDependents); err != nil {
+				return nil, err
+			}
+		}
+
+		// Derive deterministic ordering edges from OrderGroup / OrderRank (rejecting ambiguous equal ranks).
 		byOrderGroup := map[string][]*Patch{}
 		for _, p := range group {
 			if p.OrderGroup != "" {
@@ -357,12 +399,6 @@ func topoSortByStage(candidates []*Patch, checkConflicts bool) ([]*Patch, error)
 						stage, og, members[i-1].ID, members[i].ID, members[i].OrderRank)
 				}
 				addEdge(members[i-1].ID, members[i].ID)
-			}
-		}
-
-		if checkConflicts {
-			if err := checkStageWriteConflicts(stage, group, dependents); err != nil {
-				return nil, err
 			}
 		}
 
@@ -408,7 +444,7 @@ func topoSortByStage(candidates []*Patch, checkConflicts bool) ([]*Patch, error)
 
 // checkStageWriteConflicts verifies that whenever two patches in the same stage
 // install, edit, or remove the same path, one is strictly ordered before the other
-// via After dependencies or OrderGroup/OrderRank.
+// via an explicit After dependency (OrderGroup/OrderRank alone does not legitimize conflicts).
 func checkStageWriteConflicts(stage string, group []*Patch, dependents map[string][]string) error {
 	reachable := func(from, to string) bool {
 		seen := map[string]bool{from: true}
@@ -464,7 +500,7 @@ func checkStageWriteConflicts(stage string, group []*Patch, dependents map[strin
 			for j := i + 1; j < len(ids); j++ {
 				a, b := ids[i], ids[j]
 				if !reachable(a, b) && !reachable(b, a) {
-					return fmt.Errorf("conflicting writers in stage %s for path %q: patches %q and %q have no ordering relation (add after or order_group/order_rank)",
+					return fmt.Errorf("conflicting writers in stage %s for path %q: patches %q and %q have no explicit after dependency (order_rank does not resolve write conflicts)",
 						stage, path, a, b)
 				}
 			}

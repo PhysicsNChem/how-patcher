@@ -21,9 +21,6 @@ import (
 // stepAOT is the build's own step after the last recipe: the AOT caches made again for the programs recipes signed again.
 const stepAOT = "aot caches"
 
-// runtimeRecipes install the hao runtime's payload, with its AOT caches (embedRuntime).
-var runtimeRecipes = map[string]bool{"hao-runtime": true, "hao-runtime-fold-catalog": true}
-
 // refreshAOT makes again, with the System's own generator, the AOT cache of every program aot-list names whose cache
 // the runtime would not take: one a recipe signed again after the payload was installed, or one without a cache. Left as
 // they were, the first boot makes them (Control Center's alone is 64 MB). The generator is x86_64 (Rosetta on an Apple
@@ -239,7 +236,7 @@ func stageAOTTool(src *os.Root) (dir, tool string, err error) {
 func (a *assembler) preflightAOT(ctx context.Context) (bool, error) {
 	hasRuntime := false
 	for _, h := range a.config.Hooks {
-		if runtimeRecipes[h.Name] {
+		if isRuntimeEmbedHook(h.Name) {
 			hasRuntime = true
 			break
 		}

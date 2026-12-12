@@ -53,21 +53,15 @@ func (t *Tree) rel(path string) string {
 }
 
 // RecipeFile resolves a recipe's declaration file: legacy patches/NAME/patch.json first,
-// then categorized schema 3 patches/*/NAME.patch.json (with alias golden-gate-hd4000-planes -> hd4000-planes).
+// then categorized schema 3 patches/*/NAME.patch.json.
 func (t *Tree) RecipeFile(name string) (string, bool) {
 	legacy := filepath.Join(t.Patches, name, "patch.json")
 	if isFile(legacy) {
 		return legacy, true
 	}
-	candidates := []string{name}
-	if name == "golden-gate-hd4000-planes" {
-		candidates = append(candidates, "hd4000-planes")
-	}
-	for _, id := range candidates {
-		matches, _ := filepath.Glob(filepath.Join(t.Patches, "*", id+".patch.json"))
-		if len(matches) > 0 {
-			return matches[0], true
-		}
+	matches, _ := filepath.Glob(filepath.Join(t.Patches, "*", name+".patch.json"))
+	if len(matches) > 0 {
+		return matches[0], true
 	}
 	return legacy, false
 }
@@ -206,22 +200,16 @@ func (t *Tree) Packs() ([]Pack, error) {
 	sort.Strings(v3Matches)
 	for _, f := range v3Matches {
 		id := strings.TrimSuffix(filepath.Base(f), ".patch.json")
-		name := id
-		if id == "hd4000-planes" {
-			if _, hasLegacyOrder := rank["golden-gate-hd4000-planes"]; hasLegacyOrder {
-				name = "golden-gate-hd4000-planes"
-			}
-		}
-		if seen[name] || seen[id] {
+		if seen[id] {
 			continue
 		}
-		p, err := t.Recipe(name)
+		p, err := t.Recipe(id)
 		if err != nil {
 			return nil, err
 		}
-		seen[name] = true
+		seen[id] = true
 		if pk := str(get(p, "pack")); pk != "" {
-			declared[pk] = append(declared[pk], name)
+			declared[pk] = append(declared[pk], id)
 		}
 	}
 	for i := range out {
@@ -271,11 +259,6 @@ func (t *Tree) orderNamesGroup(group string) ([]string, error) {
 		group = "image"
 	}
 	if ids, err := schema3.CanonicalOrder(t.Patches, group); err == nil && len(ids) > 0 {
-		for i, id := range ids {
-			if id == "hd4000-planes" {
-				ids[i] = "golden-gate-hd4000-planes"
-			}
-		}
 		return ids, nil
 	}
 	if group == "image" {

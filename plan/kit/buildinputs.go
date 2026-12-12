@@ -18,12 +18,13 @@ import (
 func (m *maker) buildInputs(name, script, out string) error {
 	hookOp, _ := producer.Default().HookOp(name)
 	postOp, _ := producer.Default().PostOp(name)
+	_, hasShare := producer.Default().ReadFromShare(name)
 	switch {
-	case hookOp == producer.OpCryptexSeal && name != "golden-gate-shared-cache-install":
+	case hookOp == producer.OpCryptexSeal && hasShare:
 		// Native cache repairs (AudioNoConsole, MPSMatrix) run in-process in Go
 		// via producers/cryptex/seal/cachefix; no Python fix tools are staged.
 		return os.Mkdir(out, 0755)
-	case name == "golden-gate-shared-cache-install":
+	case hookOp == producer.OpCryptexSeal && !hasShare:
 		foldDir := filepath.Join(out, "fold")
 		if err := os.MkdirAll(foldDir, 0755); err != nil {
 			return err

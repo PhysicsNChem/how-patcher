@@ -296,13 +296,19 @@ func (a *assembler) buildRecipeTasks(items []item) []jobs.Task {
 				addOut("vol:preboot")
 				barrier = true
 				cpu, disk, weight = 2, jobs.DiskLow, 1.5
-			case runtimeRecipes[it.recipe]:
+			case isRuntimeEmbedHook(it.recipe):
 				// Embed walks all of System (legacyStubs), so System must be quiescent across it.
 				barrier = true
 				cpu, disk, weight = max(4, runtime.GOMAXPROCS(0)), jobs.DiskHigh, 20.0
-			case it.recipe == "golden-gate-control-center-guards":
-				addOut("path:system/System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter")
-				addOut("path:system/System/Library/CoreServices/golden-gate-control-center-guards.json")
+			case isControlCenterHook(it.recipe):
+				if p := a.schema3Patch(it.recipe); p != nil {
+					for _, ed := range p.Edit {
+						addOut("path:system/" + ed.Path)
+					}
+					for _, ins := range p.Install {
+						addOut("path:system/" + ins.To)
+					}
+				}
 				cpu, disk, weight = 2, jobs.DiskLow, 1.5
 			default:
 				// Any other hook step conservatively acts as a barrier.

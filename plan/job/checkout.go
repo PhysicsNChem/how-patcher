@@ -14,6 +14,7 @@ import (
 	"github.com/lythka/hao/core/work"
 	"github.com/lythka/hao/plan/kit"
 	"github.com/lythka/hao/plan/place"
+	"github.com/lythka/hao/plan/schema3"
 	"github.com/lythka/hao/disk/priv"
 	"github.com/lythka/hao/disk/usb"
 )
@@ -125,6 +126,16 @@ func manifestDigests(top string) (map[string]string, error) {
 		name, digest := strings.TrimSpace(f[1]), strings.TrimSpace(f[2])
 		if len(digest) == 12 && strings.Trim(digest, "0123456789abcdef") == "" && out[name] == "" {
 			out[name] = digest
+		}
+	}
+	if patches, err := schema3.Discover(filepath.Join(top, "patches")); err == nil {
+		for _, p := range patches {
+			if out[p.ID] != "" {
+				continue
+			}
+			if d, derr := p.ContentDigest(); derr == nil && len(d) >= 12 {
+				out[p.ID] = d[:12]
+			}
 		}
 	}
 	if len(out) == 0 {

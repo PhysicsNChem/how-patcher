@@ -167,12 +167,12 @@ func (m *maker) emitSchema3Plan(dst string) error {
 		return err
 	}
 	var ids []string
+	availableRows := map[string]bool{}
 	for _, s := range m.plan.Steps {
-		id := s.Name
-		if id == "golden-gate-hd4000-planes" {
-			id = "hd4000-planes"
+		ids = append(ids, s.Name)
+		for _, r := range s.Inputs {
+			availableRows[r] = true
 		}
-		ids = append(ids, id)
 	}
 	subset, err := schema3.SelectByIDs(all, ids)
 	if err != nil {
@@ -201,11 +201,20 @@ func (m *maker) emitSchema3Plan(dst string) error {
 	if len(m.target.Facts.GPU) > 0 {
 		env.GPU = m.target.Facts.GPU[0]
 	}
-	plan, err := schema3.Plan(subset, env, schema3.SelectOptions{
+	opts := schema3.SelectOptions{
 		EnableExperimental:  exp,
 		IncludeDev:          dev,
 		CheckWriteConflicts: true,
-	})
+	}
+	if len(availableRows) > 0 {
+		opts.AvailableRows = availableRows
+	}
+	if len(producer.Default().All()) > 0 {
+		opts.HasProducer = func(lateOp string) bool {
+			return schema3.DefaultLateOpRegistered(producer.Default(), lateOp)
+		}
+	}
+	plan, err := schema3.Plan(subset, env, opts)
 	if err != nil {
 		return err
 	}
@@ -229,10 +238,9 @@ func (m *maker) stageSchema3Sources(plan *schema3.PlanResult) error {
 	}
 	for _, entry := range plan.Selected {
 		id := entry.Patch.ID
-		if producer.Default().NeedsStage(id) || id == "golden-gate-control-center-guards" || id == "golden-gate-native-identities" ||
-			id == "opencore-user" || id == "golden-gate-live-text-service" ||
-			id == "golden-gate-model-gates-mbp92" || strings.HasPrefix(id, "oclp-") {
-			// Native Go steps, OCLP hardware-layer patches, and cryptex model-gates do not stage via schema3-artifacts.
+		if producer.Default().NeedsStage(id) || producer.Default().HasHook(id) || producer.Default().HasPost(id) ||
+			entry.Patch.IsDSCOnly() || entry.Patch.IsHardwareLayer() {
+			// Native Go steps, OCLP hardware-layer patches, and DSC-only patches do not stage via schema3-artifacts.
 			continue
 		}
 		for _, ins := range entry.Patch.Install {

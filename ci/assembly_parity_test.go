@@ -127,9 +127,6 @@ func computeCurrentBaseline(t *testing.T, root string) frozenBaseline {
 			steps = append(steps, frozenStep{Name: s.Name, Stage: s.Stage, Inputs: ins})
 
 			p := patchByID[s.Name]
-			if p == nil && s.Name == "golden-gate-hd4000-planes" {
-				p = patchByID["hd4000-planes"]
-			}
 			if p != nil {
 				for _, m := range p.Mkdir {
 					writes = append(writes, m.Path)
@@ -286,11 +283,7 @@ func TestAllAssembliesPassStrictB3ConflictAndPoisonedChecks(t *testing.T) {
 		t.Helper()
 		var ids []string
 		for _, s := range steps {
-			id := s.Name
-			if id == "golden-gate-hd4000-planes" {
-				id = "hd4000-planes"
-			}
-			ids = append(ids, id)
+			ids = append(ids, s.Name)
 		}
 		subset, err := schema3.SelectByIDs(all, ids)
 		if err != nil {

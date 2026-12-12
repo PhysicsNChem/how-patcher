@@ -12,6 +12,7 @@ package schema3
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -27,6 +28,7 @@ import (
 	"strings"
 
 	"github.com/lythka/hao/core/delta"
+	"github.com/lythka/hao/core/producer"
 	mk "github.com/lythka/hao/plan/make"
 	"github.com/lythka/hao/plan/patch"
 )
@@ -689,4 +691,243 @@ func PartForPath(relPath, stage string) delta.Part {
 	default:
 		return delta.PartSystem
 	}
+}
+
+// IsDSCOnly reports whether p exclusively declares dsc.replace edit ops (handled inside
+// shared-cache repair rather than direct System file installation).
+func (p *Patch) IsDSCOnly() bool {
+	if p == nil || len(p.Edit) == 0 || len(p.Install) > 0 || len(p.Mkdir) > 0 || len(p.Remove) > 0 || len(p.Late) > 0 {
+		return false
+	}
+	for _, ed := range p.Edit {
+		if len(ed.Ops) == 0 {
+			return false
+		}
+		for _, op := range ed.Ops {
+			if op.Op != "dsc.replace" {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// IsHardwareLayer reports whether p is an oclp-hook patch whose files are delivered by the
+// dedicated hardware overlay layer (origin.kind == "oclp", no direct edits or late ops).
+func (p *Patch) IsHardwareLayer() bool {
+	if p == nil || p.Stage != StageOCLPHook || len(p.Install) == 0 || len(p.Edit) > 0 || len(p.Mkdir) > 0 || len(p.Remove) > 0 || len(p.Late) > 0 {
+		return false
+	}
+	for _, ins := range p.Install {
+		if ins.Origin.Kind != "oclp" {
+			return false
+		}
+	}
+	return true
+}
+
+// TestContext provides operational inputs for evaluating a patch's declarative Tests predicates
+// ("inventory", "bytes", and "producer"). Nil fields skip checks that depend on unavailable context.
+type TestContext struct {
+	AvailableRows map[string]bool
+	TargetRoot    string
+	Source        SourceResolver
+	HasProducer   func(lateOp string) bool
+	// InstalledByPatch marks paths installed earlier in the same patch (so pre-apply bytes
+	// checks skip targets that are created by this patch's own Install step).
+	InstalledByPatch map[string]bool
+}
+
+// DefaultLateOpRegistered reports whether a schema: 3 Group 2 late op has a backing
+// producer registered in reg.
+func DefaultLateOpRegistered(reg *producer.Registry, lateOp string) bool {
+	if reg == nil {
+		return false
+	}
+	hasAny := func(ops ...string) bool {
+		for _, op := range ops {
+			if _, ok := reg.Get(op); ok {
+				return true
+			}
+		}
+		return false
+	}
+	switch lateOp {
+	case LateKCLink:
+		return hasAny(producer.OpKernelLink)
+	case LateCryptexRebuild:
+		return hasAny(producer.OpCryptexSeal)
+	case LateHaoEmbedStubs:
+		return hasAny(producer.OpRuntimeEmbed, producer.OpControlCenterGuards, producer.OpCryptexSeal)
+	case LateHaoRecordIdentities:
+		return hasAny(producer.OpNativeIdentities)
+	case LateHaoStamp:
+		return hasAny(producer.OpOpenCoreBindRepairs)
+	case LateOCBindKernelRepairs:
+		return hasAny(producer.OpOpenCoreBindRepairs, producer.OpOpenCoreGeneric, producer.OpOpenCoreMergeBack, producer.OpOpenCoreLiveText)
+	case LateAOTBuild:
+		return hasAny(producer.OpAOTLook, producer.OpAOTInstall)
+	default:
+		return false
+	}
+}
+
+// EvaluateTests operationally evaluates every declarative PatchTest on p against eval.
+// Returns the first failing predicate error, or nil when every applicable test passes.
+func EvaluateTests(ctx context.Context, p *Patch, eval TestContext) error {
+	if p == nil {
+		return errors.New("evaluate tests: nil patch")
+	}
+	editByPath := make(map[string]EditTarget, len(p.Edit))
+	for _, ed := range p.Edit {
+		editByPath[ed.Path] = ed
+	}
+	lateOps := make(map[string]bool, len(p.Late))
+	for _, lo := range p.Late {
+		lateOps[lo.Op] = true
+	}
+
+	for _, pt := range p.Tests {
+		switch pt.Kind {
+		case "inventory":
+			if err := evalInventoryTest(p, pt, eval); err != nil {
+				return err
+			}
+		case "bytes":
+			if err := evalBytesTest(ctx, p, pt, editByPath, eval); err != nil {
+				return err
+			}
+		case "producer":
+			if err := evalProducerTest(p, pt, lateOps, eval); err != nil {
+				return err
+			}
+		default:
+			return fmt.Errorf("unknown test kind %q", pt.Kind)
+		}
+	}
+	return nil
+}
+
+func evalInventoryTest(p *Patch, pt PatchTest, eval TestContext) error {
+	det := strings.TrimSpace(pt.Detail)
+	if rest, ok := strings.CutPrefix(det, "verified input row "); ok {
+		row := strings.TrimSpace(strings.TrimSuffix(rest, " present"))
+		if row == "" {
+			return fmt.Errorf("inventory test missing input row name in %q", det)
+		}
+		if eval.AvailableRows != nil && !eval.AvailableRows[row] {
+			return fmt.Errorf("inventory: required input row %q is missing", row)
+		}
+		return nil
+	}
+	if rest, ok := strings.CutPrefix(det, "declarative target paths valid for stage "); ok {
+		stage := strings.TrimSpace(rest)
+		if stage != p.Stage {
+			return fmt.Errorf("inventory: declared test stage %q != patch stage %q", stage, p.Stage)
+		}
+		for _, m := range p.Mkdir {
+			if !patch.PlainPath(m.Path) {
+				return fmt.Errorf("inventory: invalid mkdir path %q", m.Path)
+			}
+		}
+		for _, ins := range p.Install {
+			if !patch.PlainPath(ins.To) {
+				return fmt.Errorf("inventory: invalid install path %q", ins.To)
+			}
+		}
+		for _, ed := range p.Edit {
+			if !patch.PlainPath(ed.Path) {
+				return fmt.Errorf("inventory: invalid edit path %q", ed.Path)
+			}
+		}
+		for _, rm := range p.Remove {
+			if !patch.PlainPath(rm.Path) {
+				return fmt.Errorf("inventory: invalid remove path %q", rm.Path)
+			}
+		}
+		return nil
+	}
+	return nil
+}
+
+func evalBytesTest(ctx context.Context, p *Patch, pt PatchTest, editByPath map[string]EditTarget, eval TestContext) error {
+	if pt.Path == "" {
+		return fmt.Errorf("bytes test missing target path")
+	}
+	ed, ok := editByPath[pt.Path]
+	if !ok {
+		return fmt.Errorf("bytes: path %q is not a declared edit target in patch %q", pt.Path, p.ID)
+	}
+	// DSC edits target inside the shared cache (verified by cryptex/seal cachefix, not on-disk files).
+	allDSC := len(ed.Ops) > 0
+	for _, op := range ed.Ops {
+		if op.Op != "dsc.replace" {
+			allDSC = false
+			break
+		}
+	}
+	if allDSC {
+		return nil
+	}
+	if eval.TargetRoot == "" && eval.Source == nil {
+		return nil
+	}
+	if ed.InputFrom == "" && eval.InstalledByPatch[ed.Path] {
+		return nil
+	}
+	var (
+		input []byte
+		err   error
+	)
+	if ed.InputFrom != "" {
+		if eval.Source == nil {
+			return fmt.Errorf("bytes(%s): input_from %q requires a SourceResolver", ed.Path, ed.InputFrom)
+		}
+		input, err = eval.Source.Resolve(ed.InputFrom)
+		if err != nil {
+			return fmt.Errorf("bytes(%s): resolve %s: %w", ed.Path, ed.InputFrom, err)
+		}
+	} else {
+		if eval.TargetRoot == "" {
+			return nil
+		}
+		input, err = os.ReadFile(filepath.Join(eval.TargetRoot, filepath.FromSlash(ed.Path)))
+		if err != nil {
+			return fmt.Errorf("bytes(%s): target file missing or unreadable: %w", ed.Path, err)
+		}
+	}
+	var entitlements []byte
+	if ed.Sign != nil && len(ed.Sign.EntitlementsFrom) > 0 {
+		kind := ed.Sign.EntitlementsFrom["kind"]
+		refPath := ed.Sign.EntitlementsFrom["path"]
+		if kind != "" && refPath != "" && eval.Source != nil {
+			entitlements, err = eval.Source.Resolve(kind + ":" + refPath)
+			if err != nil {
+				return fmt.Errorf("bytes(%s): resolve entitlements %s:%s: %w", ed.Path, kind, refPath, err)
+			}
+		}
+	}
+	if _, _, _, err := ApplyEditTarget(ctx, p.ID, ed, input, entitlements); err != nil {
+		return fmt.Errorf("bytes(%s): target bytes incompatible with declared ops: %w", ed.Path, err)
+	}
+	return nil
+}
+
+func evalProducerTest(p *Patch, pt PatchTest, lateOps map[string]bool, eval TestContext) error {
+	det := strings.TrimSpace(pt.Detail)
+	rest, ok := strings.CutPrefix(det, "late producer ")
+	if !ok {
+		return nil
+	}
+	op, _, _ := strings.Cut(strings.TrimSpace(rest), " ")
+	if op == "" {
+		return fmt.Errorf("producer test missing late op name in %q", det)
+	}
+	if !lateOps[op] {
+		return fmt.Errorf("producer: declared test op %q is not present in patch %q late ops", op, p.ID)
+	}
+	if eval.HasProducer != nil && !eval.HasProducer(op) {
+		return fmt.Errorf("producer: backing producer for late op %q is not registered", op)
+	}
+	return nil
 }

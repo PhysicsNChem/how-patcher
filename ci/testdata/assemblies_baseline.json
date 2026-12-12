@@ -743,7 +743,7 @@
           ]
         },
         {
-          "name": "golden-gate-hd4000-planes",
+          "name": "hd4000-planes",
           "stage": "oclp-hook",
           "inputs": [
             "hd4000_planes"
@@ -1061,7 +1061,7 @@
         "usr/local/bin",
         "usr/local/bin/hao"
       ],
-      "plan_digest": "ac2569cae1b9e6c78a6864b43343066e10874cfcbf087b2029e5e1ebf42ab8fc"
+      "plan_digest": "0c45139c0820391b1a4ff0f82ef9454d2b87ab4211530138764a8bbc3d5f7fb4"
     },
     {
       "name": "generic-26B131",
@@ -1482,7 +1482,7 @@
           ]
         },
         {
-          "name": "golden-gate-hd4000-planes",
+          "name": "hd4000-planes",
           "stage": "oclp-hook",
           "inputs": [
             "hd4000_planes"
@@ -1784,7 +1784,7 @@
         "usr/local/bin",
         "usr/local/bin/hao"
       ],
-      "plan_digest": "2e62a30fc32f5f569b5a01df8ab12613f09ed0344c46e5e60b5e1eea9a25a4bc"
+      "plan_digest": "63bf7b65d11e9d6cf0ecdc60eaff822247041713b0ed3fde8ec8a22bb004a5e5"
     },
     {
       "name": "mbp92-26B131-dev-ssh-alpha-v0.1.0",
@@ -1967,7 +1967,7 @@
           ]
         },
         {
-          "name": "golden-gate-hd4000-planes",
+          "name": "hd4000-planes",
           "stage": "oclp-hook",
           "inputs": [
             "hd4000_planes"
@@ -2236,7 +2236,7 @@
         "usr/local/bin",
         "usr/local/bin/hao"
       ],
-      "plan_digest": "047132e066e1e3faec5037585124d101cbd0b361d219ae1da864f83258bedc6f"
+      "plan_digest": "5c4d1afb69b4701dc6d8675a762b480ede32f1159ceac81354802e90d6ef9f6e"
     },
     {
       "name": "mbp92-26B131",
@@ -2416,7 +2416,7 @@
           ]
         },
         {
-          "name": "golden-gate-hd4000-planes",
+          "name": "hd4000-planes",
           "stage": "oclp-hook",
           "inputs": [
             "hd4000_planes"
@@ -2669,7 +2669,7 @@
         "usr/local/bin",
         "usr/local/bin/hao"
       ],
-      "plan_digest": "ee8b3b874b42a21bd32485faaa705d6474d35ca8a483bd0fe999781105290269"
+      "plan_digest": "88fe6069f8e5113d2455d2cc968005f4dc673eb370754a5cc3a77c366fb33594"
     }
   ],
   "recovery": [

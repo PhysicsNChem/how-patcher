@@ -88,6 +88,21 @@ func ApplyToRootWithOptions(ctx context.Context, p *Patch, root string, src Sour
 	if err := p.Validate(); err != nil {
 		return nil, err
 	}
+	// Evaluate declarative applicability predicates (including target bytes checks) BEFORE
+	// making any filesystem mutations on root.
+	if len(p.Tests) > 0 {
+		installedByPatch := make(map[string]bool, len(p.Install))
+		for _, ins := range p.Install {
+			installedByPatch[ins.To] = true
+		}
+		if err := EvaluateTests(ctx, p, TestContext{
+			TargetRoot:       root,
+			Source:           src,
+			InstalledByPatch: installedByPatch,
+		}); err != nil {
+			return nil, fmt.Errorf("%s: applicability check failed: %w", p.ID, err)
+		}
+	}
 	rootHandle, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, fmt.Errorf("%s: open root %s: %w", p.ID, root, err)

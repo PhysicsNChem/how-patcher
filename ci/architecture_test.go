@@ -487,6 +487,12 @@ var forbiddenPlanTokens = []string{
 	"gen-seeds",
 	"gen-shaders",
 	"golden-gate-userspace",
+	"hd4000-planes",
+	"golden-gate-hd4000-planes",
+	"hao-runtime-fold-catalog",
+	"golden-gate-shared-cache-install",
+	"golden-gate-control-center-guards",
+	"golden-gate-model-gates-mbp92",
 }
 
 func checkHardcodedPlanLiterals(root string) []string {

@@ -6,6 +6,12 @@
   "status": "tested",
   "pack": "intel-hd4000",
   "stage": "oclp-hook",
+  "after": [
+    {
+      "patch": "metalold-selectors",
+      "reason": "Chains HD 4000 Metal driver binary edits after metalold-selectors"
+    }
+  ],
   "order_group": "image",
   "order_rank": 210,
   "tests": [

@@ -10,6 +10,10 @@
     {
       "patch": "golden-gate-metal-libraries",
       "reason": "Argbuf iCBE.dylib layers after repaired Metal libraries"
+    },
+    {
+      "patch": "golden-gate-metal-framebuffer",
+      "reason": "Chains HD 4000 Metal driver binary edits after golden-gate-metal-framebuffer"
     }
   ],
   "order_group": "image",

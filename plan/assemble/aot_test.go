@@ -35,8 +35,9 @@ func TestAOTCachesFollowTheLastRecipe(t *testing.T) {
 		t.Fatalf("recipes: %v", got)
 	}
 	// with the cache rebuild: at the end of its install layer
-	split := append(slices.Clone(hooks[:2]), pyjson.New().Set("name", cacheRecipe).Set("kc_hook", "/staged/cache/kc-hook.sh"))
-	b.Config = c.with("hooks", append(split, hooks[2:]...)).with("cache_rebuild_hook", cacheRecipe)
+	const testCacheHook = "golden-gate-shared-cache-install"
+	split := append(slices.Clone(hooks[:2]), pyjson.New().Set("name", testCacheHook).Set("kc_hook", "/staged/cache/kc-hook.sh"))
+	b.Config = c.with("hooks", append(split, hooks[2:]...)).with("cache_rebuild_hook", testCacheHook)
 	b.Config.kitDir = "/kit"
 	a, _, err = b.prepare()
 	must(t, err)

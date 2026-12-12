@@ -3,6 +3,7 @@ package schema3_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"encoding/binary"
 	"os"
 	"os/exec"
@@ -115,8 +116,8 @@ func TestHD4000PlanesProofPreservingAcceptance(t *testing.T) {
 	if p.Stage != "oclp-hook" {
 		t.Fatalf("stage mismatch: got %q want %q", p.Stage, "oclp-hook")
 	}
-	if len(p.After) != 1 || p.After[0].Patch != "golden-gate-userspace" {
-		t.Fatalf("expected after golden-gate-userspace, got %+v", p.After)
+	if len(p.After) < 2 || p.After[0].Patch != "golden-gate-userspace" || p.After[1].Patch != "golden-gate-metal-argbuf" {
+		t.Fatalf("expected after [golden-gate-userspace, golden-gate-metal-argbuf], got %+v", p.After)
 	}
 	mbp92Env := schema3.TargetEnv{OS: "26B131", Donor: "25G342", CPU: "x86_64", GPU: "intel-ivb", Firmware: "none"}
 	if ok, why := p.Requires.Matches(mbp92Env); !ok {
@@ -693,7 +694,7 @@ func TestB3OrderRankConflictsAndStrictSelection(t *testing.T) {
 		}
 		p.OrderGroup = group
 		p.OrderRank = rank
-		p.Tests = []schema3.PatchTest{{Kind: "bytes", Path: target, Detail: "macho target present"}}
+		p.Tests = []schema3.PatchTest{{Kind: "inventory", Detail: "declarative target paths valid for stage oclp-hook"}}
 		p.Effects = []string{"delta:system"}
 		p.States = []string{"system-edit"}
 		p.Provides = []string{"cap:" + id}
@@ -704,19 +705,36 @@ func TestB3OrderRankConflictsAndStrictSelection(t *testing.T) {
 		return p
 	}
 
-	// 1. OrderGroup/OrderRank orders ranked multi-writers cleanly without conflict.
+	// 1. OrderGroup/OrderRank alone MUST NOT silently legitimize unrelated conflicting writers!
 	p1 := mkWriter("metal-z-first", "hd4000-mtl-driver", 10, nil, "System/Library/Driver")
 	p2 := mkWriter("metal-a-second", "hd4000-mtl-driver", 20, nil, "System/Library/Driver")
-	plan, err := schema3.Plan([]*schema3.Patch{p2, p1}, env, schema3.SelectOptions{StrictRefs: true, CheckWriteConflicts: true})
+	if _, err := schema3.Plan([]*schema3.Patch{p2, p1}, env, schema3.SelectOptions{StrictRefs: true, CheckWriteConflicts: true}); err == nil || !strings.Contains(err.Error(), "conflicting writers") {
+		t.Fatalf("negative control FAILED: OrderRank alone legitimized conflicting writers without explicit After: %v", err)
+	}
+
+	// 1b. With explicit After dependency, conflicting writers are cleanly ordered and accepted.
+	p2After := mkWriter("metal-a-second", "hd4000-mtl-driver", 20, []schema3.AfterDep{{Patch: "metal-z-first", Reason: "chains edit"}}, "System/Library/Driver")
+	plan, err := schema3.Plan([]*schema3.Patch{p2After, p1}, env, schema3.SelectOptions{StrictRefs: true, CheckWriteConflicts: true})
 	if err != nil {
-		t.Fatalf("ranked Plan failed: %v", err)
+		t.Fatalf("explicitly ordered multi-writer Plan failed: %v", err)
 	}
 	if len(plan.Selected) != 2 || plan.Selected[0].Patch.ID != "metal-z-first" || plan.Selected[1].Patch.ID != "metal-a-second" {
 		t.Fatalf("expected rank order [metal-z-first metal-a-second], got %+v", plan.Selected)
 	}
 
+	// 1c. Disjoint writers in the same OrderGroup still order deterministically by OrderRank.
+	d1 := mkWriter("disjoint-z", "image", 10, nil, "usr/lib/a.dylib")
+	d2 := mkWriter("disjoint-a", "image", 20, nil, "usr/lib/b.dylib")
+	dPlan, err := schema3.Plan([]*schema3.Patch{d2, d1}, env, schema3.SelectOptions{StrictRefs: true, CheckWriteConflicts: true})
+	if err != nil {
+		t.Fatalf("disjoint ranked Plan failed: %v", err)
+	}
+	if len(dPlan.Selected) != 2 || dPlan.Selected[0].Patch.ID != "disjoint-z" || dPlan.Selected[1].Patch.ID != "disjoint-a" {
+		t.Fatalf("expected rank order [disjoint-z disjoint-a], got %+v", dPlan.Selected)
+	}
+
 	// 2. Duplicate equal ranks in the same OrderGroup MUST fail (ambiguous order).
-	pDup := mkWriter("metal-dup", "hd4000-mtl-driver", 10, nil, "System/Library/Driver")
+	pDup := mkWriter("metal-dup", "hd4000-mtl-driver", 10, nil, "System/Library/Other")
 	if _, err := schema3.Plan([]*schema3.Patch{p1, pDup}, env, schema3.SelectOptions{CheckWriteConflicts: true}); err == nil || !strings.Contains(err.Error(), "ambiguous order") {
 		t.Fatalf("expected ambiguous order error, got: %v", err)
 	}
@@ -740,5 +758,130 @@ func TestB3OrderRankConflictsAndStrictSelection(t *testing.T) {
 	}
 	if _, err := schema3.SelectByIDs([]*schema3.Patch{p1, p2}, []string{"metal-z-first", "metal-z-first"}); err == nil || !strings.Contains(err.Error(), "duplicate patch selection") {
 		t.Fatalf("expected duplicate patch selection error, got: %v", err)
+	}
+}
+
+func TestPatchApplicabilityTestsOperational(t *testing.T) {
+	env := schema3.TargetEnv{OS: "26B131", Donor: "25G342", CPU: "x86_64", GPU: "intel-ivb", Firmware: "none"}
+	anyReq := schema3.Requires{
+		OS: schema3.Constraint{Any: true}, Donor: schema3.Constraint{Any: true},
+		CPU: schema3.Constraint{Any: true}, GPU: schema3.Constraint{Any: true}, Firmware: schema3.Constraint{Any: true},
+	}
+
+	// 1. Inventory predicate: missing input row prevents selection; present input row selects cleanly.
+	invPatch := &schema3.Patch{
+		Schema: 3, ID: "inv-gated", Version: 1, Summary: "needs verified row",
+		Status: delta.StatusTested, Pack: "base", Stage: schema3.StageOCLPHook, Requires: anyReq,
+		Tests: []schema3.PatchTest{
+			{Kind: "inventory", Detail: "verified input row demo_row present"},
+		},
+		Install: []schema3.InstallItem{{
+			To: "usr/lib/demo.dylib", From: "artifact:demo_row", Origin: schema3.Origin{Kind: "hao"}, Reason: "demo",
+		}},
+	}
+	resMissing, err := schema3.Plan([]*schema3.Patch{invPatch}, env, schema3.SelectOptions{
+		AvailableRows: map[string]bool{"other_row": true},
+	})
+	if err != nil {
+		t.Fatalf("Plan(missing row): %v", err)
+	}
+	if len(resMissing.Selected) != 0 || len(resMissing.Skipped) != 1 || !strings.Contains(resMissing.Skipped[0].Reason, "demo_row") {
+		t.Fatalf("negative control FAILED: missing input row should skip patch, got selected=%d skipped=%+v", len(resMissing.Selected), resMissing.Skipped)
+	}
+	resPresent, err := schema3.Plan([]*schema3.Patch{invPatch}, env, schema3.SelectOptions{
+		AvailableRows: map[string]bool{"demo_row": true},
+	})
+	if err != nil || len(resPresent.Selected) != 1 {
+		t.Fatalf("expected patch selected when row present, got selected=%d err=%v", len(resPresent.Selected), err)
+	}
+
+	// 2. Bytes predicate: incompatible or missing target bytes prevent BOTH selection in Plan
+	//    AND execution in ApplyToRoot (leaving target filesystem completely untouched).
+	bytesPatch := &schema3.Patch{
+		Schema: 3, ID: "bytes-gated", Version: 1, Summary: "requires exact plist bytes",
+		Status: delta.StatusTested, Pack: "base", Stage: schema3.StageOCLPHook, Requires: anyReq,
+		Tests: []schema3.PatchTest{
+			{Kind: "bytes", Path: "Library/Preferences/demo.plist", Detail: "target bytes/structure match declared edit ops"},
+		},
+		Mkdir: []schema3.MkdirItem{{Path: "usr/local/canary", Reason: "must not be created when bytes predicate fails"}},
+		Edit: []schema3.EditTarget{{
+			Path:   "Library/Preferences/demo.plist",
+			Origin: schema3.Origin{Kind: "apple"},
+			Ops: []schema3.EditOp{{
+				ID:     "replace-key",
+				Op:     "bytes.replace",
+				Args:   json.RawMessage(`{"at":7,"find":"41424344","replace":"58595a57"}`),
+				Reason: "patch magic",
+			}},
+		}},
+	}
+	badRoot := t.TempDir()
+	targetPath := filepath.Join(badRoot, "Library/Preferences/demo.plist")
+	if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(targetPath, []byte("ZZZZ-incompatible-bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	resBadBytes, err := schema3.Plan([]*schema3.Patch{bytesPatch}, env, schema3.SelectOptions{TargetRoot: badRoot})
+	if err != nil {
+		t.Fatalf("Plan(bad bytes): %v", err)
+	}
+	if len(resBadBytes.Selected) != 0 || len(resBadBytes.Skipped) != 1 || !strings.Contains(resBadBytes.Skipped[0].Reason, "bytes") {
+		t.Fatalf("negative control FAILED: incompatible target bytes should skip patch, got selected=%d skipped=%+v", len(resBadBytes.Selected), resBadBytes.Skipped)
+	}
+	if _, err := schema3.ApplyToRoot(t.Context(), bytesPatch, badRoot, nil, nil, nil); err == nil || !strings.Contains(err.Error(), "applicability check failed") {
+		t.Fatalf("negative control FAILED: ApplyToRoot should refuse incompatible bytes before mutating, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(badRoot, "usr/local/canary")); !os.IsNotExist(err) {
+		t.Fatalf("ApplyToRoot mutated filesystem (created canary dir) despite failed bytes applicability check")
+	}
+
+	goodRoot := t.TempDir()
+	goodTarget := filepath.Join(goodRoot, "Library/Preferences/demo.plist")
+	if err := os.MkdirAll(filepath.Dir(goodTarget), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(goodTarget, []byte("prefix-ABCD-suffix"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	resGoodBytes, err := schema3.Plan([]*schema3.Patch{bytesPatch}, env, schema3.SelectOptions{TargetRoot: goodRoot})
+	if err != nil || len(resGoodBytes.Selected) != 1 {
+		t.Fatalf("expected compatible bytes patch selected, got selected=%d skipped=%+v err=%v", len(resGoodBytes.Selected), resGoodBytes.Skipped, err)
+	}
+	if _, err := schema3.ApplyToRoot(t.Context(), bytesPatch, goodRoot, nil, nil, nil); err != nil {
+		t.Fatalf("ApplyToRoot(good bytes): %v", err)
+	}
+	got, _ := os.ReadFile(goodTarget)
+	if string(got) != "prefix-XYZW-suffix" {
+		t.Fatalf("unexpected edited bytes: %q", string(got))
+	}
+
+	// 3. Producer predicate: unregistered late producer prevents selection; registered producer selects cleanly.
+	prodPatch := &schema3.Patch{
+		Schema: 3, ID: "prod-gated", Version: 1, Summary: "needs kc.link producer",
+		Status: delta.StatusTested, Pack: "base", Stage: schema3.StageOCLPHook, Requires: anyReq,
+		Tests: []schema3.PatchTest{
+			{Kind: "producer", Detail: "late producer kc.link validates target invariants"},
+		},
+		Late: []schema3.LateOp{{
+			ID: "link", Op: schema3.LateKCLink, Path: "System/Library/KernelCollections",
+			Args: map[string]any{"collection": "boot", "arch": "x86_64"}, Reason: "link kc",
+		}},
+	}
+	resNoProd, err := schema3.Plan([]*schema3.Patch{prodPatch}, env, schema3.SelectOptions{
+		HasProducer: func(string) bool { return false },
+	})
+	if err != nil {
+		t.Fatalf("Plan(missing producer): %v", err)
+	}
+	if len(resNoProd.Selected) != 0 || len(resNoProd.Skipped) != 1 || !strings.Contains(resNoProd.Skipped[0].Reason, "kc.link") {
+		t.Fatalf("negative control FAILED: unregistered late producer should skip patch, got selected=%d skipped=%+v", len(resNoProd.Selected), resNoProd.Skipped)
+	}
+	resWithProd, err := schema3.Plan([]*schema3.Patch{prodPatch}, env, schema3.SelectOptions{
+		HasProducer: func(op string) bool { return op == schema3.LateKCLink },
+	})
+	if err != nil || len(resWithProd.Selected) != 1 {
+		t.Fatalf("expected patch selected when late producer registered, got selected=%d err=%v", len(resWithProd.Selected), err)
 	}
 }

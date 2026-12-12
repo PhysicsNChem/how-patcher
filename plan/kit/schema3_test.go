@@ -27,7 +27,7 @@ func TestEmitSchema3PlanFromRepoTree(t *testing.T) {
 		plan: &recipe.Plan{
 			Steps: []recipe.Step{
 				{Name: "darwin27-kernel", Stage: "oclp-hook"},
-				{Name: "golden-gate-hd4000-planes", Stage: "oclp-hook"},
+				{Name: "hd4000-planes", Stage: "oclp-hook"},
 				{Name: "hao-opencore", Stage: "post"},
 			},
 		},
