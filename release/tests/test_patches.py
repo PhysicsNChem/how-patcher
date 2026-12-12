@@ -691,7 +691,7 @@ class TargetPlatformData(unittest.TestCase):
 
     def test_every_shipped_schema3_patch_is_discovered(self):
         names = patches.patch_names(str(TOP / 'patches'))
-        self.assertGreaterEqual(len(names), 68)
+        self.assertGreaterEqual(len(names), 66)
         self.assertIn('golden-gate-hd4000-planes', names)
         self.assertIn('opencore-base', names)
 

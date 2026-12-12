@@ -1,7 +1,6 @@
 package kit
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,23 +20,9 @@ func (m *maker) buildInputs(name, script, out string) error {
 	postOp, _ := producer.Default().PostOp(name)
 	switch {
 	case hookOp == producer.OpCryptexSeal && name != "golden-gate-shared-cache-install":
-		root, err := os.OpenRoot(m.Top)
-		if err != nil {
-			return err
-		}
-		defer root.Close()
-		if err := os.Mkdir(out, 0755); err != nil {
-			return err
-		}
-		for dst, src := range map[string]string{
-			"audiomxd-fix": "intel/audio/audiomxd-fix",
-			"metal-fixes":  "metal/fixes",
-		} {
-			if err := copyTools(m.ctx, root, src, filepath.Join(out, dst), nil); err != nil {
-				return err
-			}
-		}
-		return nil
+		// Native cache repairs (AudioNoConsole, MPSMatrix) run in-process in Go
+		// via producers/cryptex/seal/cachefix; no Python fix tools are staged.
+		return os.Mkdir(out, 0755)
 	case name == "golden-gate-shared-cache-install":
 		foldDir := filepath.Join(out, "fold")
 		if err := os.MkdirAll(foldDir, 0755); err != nil {
@@ -85,52 +70,6 @@ func (m *maker) buildInputs(name, script, out string) error {
 	default:
 		return m.command("/bin/sh", script, out)
 	}
-}
-
-// shutil.copytree follows links and omits cached bytecode. Read through the
-// source root so a followed link stays inside the checkout.
-func copyTools(ctx context.Context, root *os.Root, name, out string, parents []fs.FileInfo) error {
-	if err := context.Cause(ctx); err != nil {
-		return err
-	}
-	st, err := root.Stat(name)
-	if err != nil {
-		return err
-	}
-	if st.IsDir() {
-		for _, p := range parents {
-			if os.SameFile(p, st) {
-				return fmt.Errorf("directory cycle at %s", name)
-			}
-		}
-		if err := os.Mkdir(out, 0700); err != nil {
-			return err
-		}
-		dir, err := fs.ReadDir(root.FS(), name)
-		if err != nil {
-			return err
-		}
-		for _, p := range dir {
-			if p.Name() == "__pycache__" || strings.HasSuffix(p.Name(), ".pyc") {
-				continue
-			}
-			if err := copyTools(ctx, root, filepath.Join(name, p.Name()), filepath.Join(out, p.Name()), append(parents, st)); err != nil {
-				return err
-			}
-		}
-	} else {
-		if !st.Mode().IsRegular() {
-			return fmt.Errorf("%s is not a regular tool file", name)
-		}
-		b, err := root.ReadFile(name)
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(out, b, 0600); err != nil {
-			return err
-		}
-	}
-	return os.Chmod(out, st.Mode().Perm())
 }
 
 func stageBinder(top, out string) error {

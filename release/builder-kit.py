@@ -18,7 +18,7 @@ ROOTS = ('release/', 'patches/',
          'cryptex/seal/cachefix/data/', 'internal/install/efi/opencore/data/',
          'release/seeds/first-boot-seeds/', 'internal/install/recovery/gg-recovery/', 'metal/shaders/metallib/',
          'internal/install/recovery/installer-boot/')
-ROOTS += ('intel/audio/audiomxd-fix/', 'metal/fixes/', 'metal/adapter/')
+ROOTS += ('metal/adapter/',)
 # what the user's Mac runs from src/: the userspace producer (make-on-mac, unpack/ipsw-stream), the bundle format
 # (build-image's ssdimg bundle), the kernel fixes kernel-foundation and kc-binder load, release/build/build for the rows
 # make-on-mac builds (its table, lock and compiler record), and the NetBoot server (create-installer --netboot)

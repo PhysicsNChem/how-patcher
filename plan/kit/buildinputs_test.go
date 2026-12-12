@@ -41,10 +41,7 @@ func TestRecipeHelperStagingWithoutPython(t *testing.T) {
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 
 	cases := map[string][]string{
-		"golden-gate-userspace": {
-			"audiomxd-fix",
-			"metal-fixes",
-		},
+		"golden-gate-userspace": {},
 		"golden-gate-shared-cache-install": {
 			"fold/providers.txt",
 			"cache/config.json",
