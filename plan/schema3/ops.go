@@ -44,6 +44,7 @@ const (
 	LateOCBindKernelRepairs = "oc.bind-kernel-repairs"
 	LateCryptexRebuild      = "cryptex.rebuild"
 	LateAOTBuild            = "aot.build"
+	LateRecoveryDevSSH      = "recovery.dev-ssh"
 )
 
 // Group2LateOps lists the closed set of typed late operations.
@@ -55,6 +56,7 @@ var Group2LateOps = []string{
 	LateOCBindKernelRepairs,
 	LateCryptexRebuild,
 	LateAOTBuild,
+	LateRecoveryDevSSH,
 }
 
 // IsGroup1Op reports whether name is a supported Group 1 direct edit op.
@@ -469,6 +471,8 @@ func ValidateLateOp(lo LateOp) error {
 			}
 		}
 		return checkAllowedKeys(lo.Op, lo.Args, "targets", "parallel")
+	case LateRecoveryDevSSH:
+		return checkAllowedKeys(lo.Op, lo.Args)
 	default:
 		return fmt.Errorf("unknown late op %q", lo.Op)
 	}

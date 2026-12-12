@@ -74,7 +74,12 @@ func SelectByIDs(all []*Patch, ids []string) ([]*Patch, error) {
 // CanonicalOrder returns the ordered patch IDs in patchesDir belonging to orderGroup,
 // sorted strictly by OrderRank (rejecting duplicate ranks in the same group).
 func CanonicalOrder(patchesDir, orderGroup string) ([]string, error) {
-	all, err := Discover(patchesDir)
+	return CanonicalOrderDirs(orderGroup, patchesDir)
+}
+
+// CanonicalOrderDirs derives the canonical build order for orderGroup across one or more patch roots.
+func CanonicalOrderDirs(orderGroup string, dirs ...string) ([]string, error) {
+	all, err := DiscoverDirs(dirs...)
 	if err != nil {
 		return nil, err
 	}

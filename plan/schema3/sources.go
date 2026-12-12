@@ -52,6 +52,12 @@ type SourceChecker interface {
 	CheckFor(from, to string) error
 }
 
+// DirSourceResolver optionally resolves a directory-backed schema: 3 "from" reference
+// (for tree: true installs such as kext bundles) to a local on-disk directory path.
+type DirSourceResolver interface {
+	ResolveDir(from string) (string, error)
+}
+
 // KitSource resolves schema: 3 "from" URIs against staged kit directories,
 // repository files, input artifact rows (including "archive.tar!member"),
 // donors, and generated outputs.
@@ -425,4 +431,89 @@ func (k *KitSource) CheckFor(from, to string) error {
 		return err
 	}
 	return fmt.Errorf("source %q could not be resolved", from)
+}
+
+func statDirConfined(rootDir, rel string) (string, error) {
+	clean := strings.TrimLeft(filepath.ToSlash(rel), "/")
+	if err := CheckRelPath(clean); err != nil {
+		return "", err
+	}
+	r, err := os.OpenRoot(rootDir)
+	if err != nil {
+		return "", err
+	}
+	defer r.Close()
+	st, err := r.Stat(clean)
+	if err != nil {
+		return "", err
+	}
+	if !st.IsDir() {
+		return "", fmt.Errorf("%s is not a directory", clean)
+	}
+	return filepath.Join(rootDir, filepath.FromSlash(clean)), nil
+}
+
+// ResolveDir resolves a directory-backed schema: 3 "from" reference (for tree: true installs)
+// to a confined local directory path.
+func (k *KitSource) ResolveDir(from string) (string, error) {
+	scheme, rest, ok := strings.Cut(from, ":")
+	if !ok || rest == "" {
+		return "", fmt.Errorf("malformed source reference %q", from)
+	}
+	switch scheme {
+	case "file":
+		if k.RepoRoot != "" {
+			return statDirConfined(k.RepoRoot, rest)
+		}
+	case "artifact":
+		row, sub, hasSub := strings.Cut(rest, "/")
+		if base, found := k.Artifacts[row]; found {
+			if !hasSub {
+				st, err := os.Stat(base)
+				if err != nil {
+					return "", err
+				}
+				if !st.IsDir() {
+					return "", fmt.Errorf("artifact %s (%s) is not a directory", row, base)
+				}
+				return base, nil
+			}
+			return statDirConfined(base, sub)
+		}
+	case "donor", "tahoe", "oclp", "opencore", "apple":
+		key, sub, hasSub := strings.Cut(rest, "/")
+		if base, ok := k.Donors[key]; ok && hasSub {
+			if dir, err := statDirConfined(base, sub); err == nil {
+				return dir, nil
+			}
+		}
+		if base, ok := k.Donors[scheme]; ok {
+			if dir, err := statDirConfined(base, rest); err == nil {
+				return dir, nil
+			}
+			if scheme == "oclp" {
+				if entries, err := os.ReadDir(filepath.Join(base, "payload")); err == nil {
+					for _, e := range entries {
+						if !e.IsDir() {
+							continue
+						}
+						if dir, rerr := statDirConfined(filepath.Join(base, "payload", e.Name()), rest); rerr == nil {
+							return dir, nil
+						}
+					}
+				}
+			}
+		}
+	case "generated":
+		key, sub, hasSub := strings.Cut(rest, "/")
+		if base, ok := k.Generated[key]; ok && hasSub {
+			return statDirConfined(base, sub)
+		}
+	}
+	if k.Fallback != nil {
+		if dr, ok := k.Fallback.(DirSourceResolver); ok {
+			return dr.ResolveDir(from)
+		}
+	}
+	return "", fmt.Errorf("directory source %q could not be resolved", from)
 }

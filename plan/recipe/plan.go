@@ -53,7 +53,7 @@ func (t *Tree) rel(path string) string {
 }
 
 // RecipeFile resolves a recipe's declaration file: legacy patches/NAME/patch.json first,
-// then categorized schema 3 patches/*/NAME.patch.json.
+// then categorized schema 3 patches/*/NAME.patch.json, then optional gitignored store/patches/.
 func (t *Tree) RecipeFile(name string) (string, bool) {
 	legacy := filepath.Join(t.Patches, name, "patch.json")
 	if isFile(legacy) {
@@ -62,6 +62,15 @@ func (t *Tree) RecipeFile(name string) (string, bool) {
 	matches, _ := filepath.Glob(filepath.Join(t.Patches, "*", name+".patch.json"))
 	if len(matches) > 0 {
 		return matches[0], true
+	}
+	localRoot := t.path("store", "patches")
+	for _, pat := range []string{
+		filepath.Join(localRoot, "*", name+".patch.json"),
+		filepath.Join(localRoot, name+".patch.json"),
+	} {
+		if m, _ := filepath.Glob(pat); len(m) > 0 {
+			return m[0], true
+		}
 	}
 	return legacy, false
 }
@@ -115,6 +124,9 @@ func (t *Tree) SetPath(name string) string {
 		return name
 	}
 	if p := t.path("release", "profiles", name+".json"); isFile(p) {
+		return p
+	}
+	if p := t.path("store", "profiles", "sets", name+".json"); isFile(p) {
 		return p
 	}
 	return t.path("release", "sets", name+".txt")
@@ -197,6 +209,15 @@ func (t *Tree) Packs() ([]Pack, error) {
 		}
 	}
 	v3Matches, _ := filepath.Glob(filepath.Join(t.Patches, "*", "*.patch.json"))
+	localRoot := t.path("store", "patches")
+	if isDir(localRoot) {
+		if m, _ := filepath.Glob(filepath.Join(localRoot, "*", "*.patch.json")); len(m) > 0 {
+			v3Matches = append(v3Matches, m...)
+		}
+		if m, _ := filepath.Glob(filepath.Join(localRoot, "*.patch.json")); len(m) > 0 {
+			v3Matches = append(v3Matches, m...)
+		}
+	}
 	sort.Strings(v3Matches)
 	for _, f := range v3Matches {
 		id := strings.TrimSuffix(filepath.Base(f), ".patch.json")
@@ -258,7 +279,7 @@ func (t *Tree) orderNamesGroup(group string) ([]string, error) {
 	if group == "" {
 		group = "image"
 	}
-	if ids, err := schema3.CanonicalOrder(t.Patches, group); err == nil && len(ids) > 0 {
+	if ids, err := schema3.CanonicalOrderDirs(group, t.Patches, t.path("store", "patches")); err == nil && len(ids) > 0 {
 		return ids, nil
 	}
 	if group == "image" {

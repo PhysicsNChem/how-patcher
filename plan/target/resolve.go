@@ -565,6 +565,9 @@ func locateAssemblyPath(top, name string) string {
 	if p := filepath.Join(top, "profiles", name+".json"); isRegularFile(p) {
 		return p
 	}
+	if p := filepath.Join(top, "store", "profiles", name+".json"); isRegularFile(p) {
+		return p
+	}
 	return ""
 }
 

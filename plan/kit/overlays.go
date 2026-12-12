@@ -162,7 +162,7 @@ func (m *maker) saveCachedInventory(sum, src string) {
 // selects the patches active for this kit's steps, and writes a digest-verified schema3-plan.json.
 func (m *maker) emitSchema3Plan(dst string) error {
 	patchesRoot := filepath.Join(m.Top, "patches")
-	all, err := schema3.Discover(patchesRoot)
+	all, err := schema3.DiscoverDirs(patchesRoot, filepath.Join(m.Top, "store", "patches"))
 	if err != nil || len(all) == 0 {
 		return err
 	}
@@ -286,6 +286,63 @@ func (m *maker) stageSchema3Sources(plan *schema3.PlanResult) error {
 						m.schema3Generated[key] = filepath.ToSlash(rel)
 					}
 				}
+			}
+		}
+		for _, lo := range entry.Patch.Late {
+			if lo.Op != schema3.LateRecoveryDevSSH {
+				continue
+			}
+			if m.Rows != nil {
+				for _, row := range entry.Patch.Inputs {
+					if row == "" || m.schema3Artifacts[row] != "" {
+						continue
+					}
+					if err := os.MkdirAll(m.at("schema3-artifacts"), 0o755); err != nil {
+						return err
+					}
+					rel := filepath.Join("schema3-artifacts", row)
+					if err := m.stage(row, m.at(rel)); err != nil {
+						return fmt.Errorf("schema3 %s: stage late artifact %s: %w", entry.Patch.ID, row, err)
+					}
+					m.schema3Artifacts[row] = filepath.ToSlash(rel)
+				}
+				for _, optRow := range []string{"ssdinstall", "ssdpush_agent_x86_64"} {
+					if m.schema3Artifacts[optRow] != "" {
+						continue
+					}
+					if _, ok := m.Rows.Find(optRow); !ok {
+						continue
+					}
+					if err := os.MkdirAll(m.at("schema3-artifacts"), 0o755); err != nil {
+						return err
+					}
+					rel := filepath.Join("schema3-artifacts", optRow)
+					if err := m.stage(optRow, m.at(rel)); err != nil {
+						return fmt.Errorf("schema3 %s: stage optional late artifact %s: %w", entry.Patch.ID, optRow, err)
+					}
+					m.schema3Artifacts[optRow] = filepath.ToSlash(rel)
+				}
+			}
+			for _, rel := range []string{
+				"patches/recovery/files/rec-dev-ssh/sshd_config",
+				"patches/recovery/files/rec-dev-ssh/local.hao.dev-ssh.plist",
+				"patches/recovery/files/rec-reinstall/startup-internal",
+				"patches/recovery/files/rec-startup-guard/internal-esp",
+			} {
+				src := filepath.Join(m.Top, filepath.FromSlash(rel))
+				if !exists(src) {
+					continue
+				}
+				dst := m.at("schema3-files", filepath.FromSlash(rel))
+				if !exists(dst) {
+					if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+						return err
+					}
+					if err := m.copy(src, dst); err != nil {
+						return fmt.Errorf("schema3 %s: stage late file %s: %w", entry.Patch.ID, rel, err)
+					}
+				}
+				m.hasSchema3Files = true
 			}
 		}
 	}

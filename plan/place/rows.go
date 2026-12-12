@@ -93,6 +93,11 @@ func OpenTree(top, assembly string) (*Tree, error) {
 		Donor  string `json:"donor_build"`
 	}
 	b, err := os.ReadFile(filepath.Join(t.top, "profiles", assembly+".json"))
+	if err != nil {
+		if lb, lerr := os.ReadFile(filepath.Join(t.top, "store", "profiles", assembly+".json")); lerr == nil {
+			b, err = lb, nil
+		}
+	}
 	if err == nil {
 		err = json.Unmarshal(b, &a)
 	}

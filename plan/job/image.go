@@ -323,7 +323,13 @@ func (ij *imageJob) checkRowClosure() error {
 	}
 	asmPath := ij.assembly
 	if !filepath.IsAbs(asmPath) {
-		asmPath = filepath.Join(ij.Top, "profiles", asmPath+".json")
+		p := filepath.Join(ij.Top, "profiles", asmPath+".json")
+		if _, err := os.Stat(p); err != nil {
+			if local := filepath.Join(ij.Top, "store", "profiles", asmPath+".json"); func() bool { _, e := os.Stat(local); return e == nil }() {
+				p = local
+			}
+		}
+		asmPath = p
 	}
 	if _, err := os.Stat(asmPath); err != nil {
 		return nil // fake/synthetic unit tests without an assembly file on disk

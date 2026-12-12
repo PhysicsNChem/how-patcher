@@ -79,6 +79,9 @@ func (a *assembler) schema3Source() schema3.SourceResolver {
 	if a.config.Hardware != nil && a.config.Hardware.Artifact != "" {
 		donors["oclp"] = a.config.Hardware.Artifact
 	}
+	if a.config.KDK != "" {
+		donors["kdk"] = a.config.KDK
+	}
 	ks := &schema3.KitSource{
 		Donors: donors,
 	}
@@ -331,6 +334,10 @@ func (a *assembler) dispatchSchema3Late(ctx context.Context, rep *work.Report, i
 			if err := a.refreshAOT(ctx, rep); err != nil {
 				return err
 			}
+		case schema3.LateRecoveryDevSSH:
+			if err := a.applyDevRecoveryBaseSystem(ctx, p.ID); err != nil {
+				return err
+			}
 		default:
 			if a.hasNativeHook(p.ID) {
 				if err := a.runNativeHook(ctx, rep, it); err != nil {
@@ -430,6 +437,17 @@ func (a *assembler) preflightSchema3(ctx context.Context) (bool, error) {
 				}
 				continue
 			}
+			if ins.Tree && !ins.Unpack {
+				dr, ok := s.(schema3.DirSourceResolver)
+				if !ok {
+					problems = append(problems, fmt.Sprintf("%s: tree install %s: source resolver does not support directories", label, ins.To))
+					continue
+				}
+				if _, err := dr.ResolveDir(ins.From); err != nil {
+					problems = append(problems, fmt.Sprintf("%s: tree install %s: %v", label, ins.To, err))
+				}
+				continue
+			}
 			if err := checkSource(s, ins.From, ins.To); err != nil {
 				problems = append(problems, fmt.Sprintf("%s: install %s: %v", label, ins.To, err))
 			}
@@ -472,6 +490,15 @@ func (a *assembler) preflightSchema3(ctx context.Context) (bool, error) {
 				if len(p.Tests) > 0 {
 					if err := schema3.EvaluateTests(ctx, p, schema3.TestContext{HasProducer: hasProducer}); err != nil {
 						problems = append(problems, fmt.Sprintf("%s: applicability: %v", p.ID, err))
+					}
+				}
+				if a.patchHasLateOp(it.recipe, schema3.LateRecoveryDevSSH) {
+					for _, row := range []string{"test_host_key", "test_authorized_key"} {
+						if a.config.Schema3 == nil || a.config.Schema3.Artifacts[row] == "" {
+							problems = append(problems, fmt.Sprintf("%s: missing required artifact %q for recovery.dev-ssh", p.ID, row))
+						} else if _, err := os.Stat(a.config.Schema3.Artifacts[row]); err != nil {
+							problems = append(problems, fmt.Sprintf("%s: artifact %q: %v", p.ID, row, err))
+						}
 					}
 				}
 				// Patches with OpCryptexSeal + direct files run applyUserspaceFiles before sealing.

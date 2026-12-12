@@ -28,6 +28,11 @@ func (h Hao) CheckoutOrder(name string) (*Order, error) {
 			Left: "nothing was built", Do: []string{"Name a build profile of profiles/, without .json."}}
 	}
 	path := filepath.Join(h.Top, "profiles", name+".json")
+	if _, err := os.Stat(path); err != nil {
+		if local := filepath.Join(h.Top, "store", "profiles", name+".json"); func() bool { _, e := os.Stat(local); return e == nil }() {
+			path = local
+		}
+	}
 	var a struct {
 		Target string `json:"target"`
 		Golden string `json:"golden_build"`
@@ -128,7 +133,7 @@ func manifestDigests(top string) (map[string]string, error) {
 			out[name] = digest
 		}
 	}
-	if patches, err := schema3.Discover(filepath.Join(top, "patches")); err == nil {
+	if patches, err := schema3.DiscoverDirs(filepath.Join(top, "patches"), filepath.Join(top, "store", "patches")); err == nil {
 		for _, p := range patches {
 			if out[p.ID] != "" {
 				continue

@@ -3,8 +3,10 @@ package schema3
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -217,6 +219,84 @@ func ApplyToRootWithOptions(ctx context.Context, p *Patch, root string, src Sour
 				}
 			}
 			continue
+		}
+		if item.Tree && !item.Unpack {
+			if dr, ok := src.(DirSourceResolver); ok {
+				srcDir, err := dr.ResolveDir(item.From)
+				if err != nil {
+					return nil, fmt.Errorf("%s: tree install %s: %w", p.ID, item.To, err)
+				}
+				cleanTo := strings.TrimLeft(filepath.ToSlash(item.To), "/")
+				if err := CheckRelPath(cleanTo); err != nil {
+					return nil, fmt.Errorf("%s: tree install %s: %w", p.ID, item.To, err)
+				}
+				reason := item.Reason
+				if reason == "" {
+					reason = item.Origin.Note
+				}
+				if reason == "" {
+					reason = p.Summary
+				}
+				origin := toDeltaOrigin(item.Origin)
+				walkErr := filepath.WalkDir(srcDir, func(fp string, d fs.DirEntry, werr error) error {
+					if werr != nil {
+						return werr
+					}
+					if err := ctx.Err(); err != nil {
+						return err
+					}
+					base := d.Name()
+					if base == ".DS_Store" || strings.HasPrefix(base, "._") {
+						return nil
+					}
+					rel, err := filepath.Rel(srcDir, fp)
+					if err != nil {
+						return err
+					}
+					if rel == "." || d.IsDir() {
+						return nil
+					}
+					if !d.Type().IsRegular() {
+						return nil
+					}
+					data, err := os.ReadFile(fp)
+					if err != nil {
+						return err
+					}
+					fallbackMode := os.FileMode(0o644)
+					if info, ierr := d.Info(); ierr == nil && info.Mode().Perm() != 0 {
+						fallbackMode = info.Mode().Perm()
+					}
+					mode := uint32(parseMode(item.Mode, fallbackMode))
+					targetRel := path.Join(cleanTo, filepath.ToSlash(rel))
+					if err := writeFileAtomic(ctx, top, targetRel, data, mode, item.Owner, item.Flags, attrs); err != nil {
+						return err
+					}
+					if ledger != nil {
+						entry := delta.Entry{
+							Path:   targetRel,
+							Patch:  p.ID,
+							Status: p.Status,
+							SHA256: work.SHA256(data),
+							Size:   int64(len(data)),
+							Origin: origin,
+							Reason: reason,
+							Mode:   fmt.Sprintf("%04o", mode),
+							Owner:  item.Owner,
+							Flags:  item.Flags,
+						}
+						if err := ledger.RecordInstall(partOf(targetRel), entry); err != nil {
+							return err
+						}
+					}
+					return nil
+				})
+				if walkErr != nil {
+					return nil, fmt.Errorf("%s: tree install %s: %w", p.ID, item.To, walkErr)
+				}
+				report.Installed = append(report.Installed, item.To)
+				continue
+			}
 		}
 		var resolved ResolvedFile
 		var err error

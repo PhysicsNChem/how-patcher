@@ -442,6 +442,36 @@ func Discover(root string) ([]*Patch, error) {
 	return out, nil
 }
 
+// DiscoverDirs walks one or more patch roots and returns all discovered *.patch.json files.
+// Missing optional roots after the first are silently skipped (used for gitignored local overlays
+// such as store/patches).
+func DiscoverDirs(roots ...string) ([]*Patch, error) {
+	var out []*Patch
+	seen := map[string]string{}
+	for i, root := range roots {
+		if root == "" {
+			continue
+		}
+		if i > 0 {
+			if st, err := os.Stat(root); err != nil || !st.IsDir() {
+				continue
+			}
+		}
+		found, err := Discover(root)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range found {
+			if prev, dup := seen[p.ID]; dup {
+				return nil, fmt.Errorf("duplicate patch id %q across %s and %s", p.ID, prev, root)
+			}
+			seen[p.ID] = root
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
 // Validate checks every structural, provenance, op, and proof invariant on p.
 func (p *Patch) Validate() error {
 	var bad []string
@@ -770,6 +800,8 @@ func DefaultLateOpRegistered(reg *producer.Registry, lateOp string) bool {
 		return hasAny(producer.OpOpenCoreBindRepairs, producer.OpOpenCoreGeneric, producer.OpOpenCoreMergeBack, producer.OpOpenCoreLiveText)
 	case LateAOTBuild:
 		return hasAny(producer.OpAOTLook, producer.OpAOTInstall)
+	case LateRecoveryDevSSH:
+		return hasAny(producer.OpOpenCoreBindRepairs)
 	default:
 		return false
 	}
