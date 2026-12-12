@@ -30,7 +30,7 @@ when it is stale. `patches.py manifest --record RUN` adds a build, `--laptop NAM
 | golden-gate-hd4000-planes | e88df80b1fb5 | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | hd4000_planes bae5502e hd4000-planes-20261114-3030c66cd852 (hao-patcher 789a8c7d) |
 | golden-gate-hello | 869bd0f09755 | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | hello_metallib_golden_gate df65c1dd hello-metallib-llvm15-20261122; libhelloblur 9c273f39 libhelloblur.dylib (hao-patcher f479d6c7) |
 | golden-gate-icon-caches | efddcd1ba0e4 | product | post | yes | beta-v0.0.1, blank, dev-beta-v0.0.1, dev-generic, dev-ssh-alpha-v0.1.0, generic, golden-gate-26B131 | icon_caches_golden_gate 788ba7d6 icon-caches-26B131-20261111-de36690716f3 |
-| golden-gate-launchd-warm | cb9bc28854d1 | product | oclp-hook | yes | beta-v0.0.1, blank, dev-beta-v0.0.1, dev-generic, dev-ssh-alpha-v0.1.0, generic, golden-gate-26B131 | - |
+| golden-gate-launchd-warm | 4aa72c666c38 | product | oclp-hook | yes | beta-v0.0.1, blank, dev-beta-v0.0.1, dev-generic, dev-ssh-alpha-v0.1.0, generic, golden-gate-26B131 | - |
 | golden-gate-live-text-service | bbe6342b76f8 | product | post | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | - |
 | golden-gate-live-text-shared | 265504544feb | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | live_text_framework ad6b038f framework (hao-patcher 97ffe711) |
 | golden-gate-metal-argbuf | b2d4b229bde2 | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | metal_argbuf 3b7d4032 metal-argbuf-26B131-20261120-f60029d7 (hao-patcher 29c79006) |
@@ -149,11 +149,11 @@ when it is stale. `patches.py manifest --record RUN` adds a build, `--laptop NAM
   - 673 files under `/`, from hao (row icon_caches_golden_gate)
   - `Library/Application Support/PerUserSeed/is/__cache_info__`: from hao (row icon_caches_golden_gate)
   - `Library/Application Support/PerUserSeed/is/store.index`: from hao (row icon_caches_golden_gate)
-- **golden-gate-launchd-warm** cb9bc28854d1
+- **golden-gate-launchd-warm** 4aa72c666c38
   - `System/Library/LaunchDaemons/com.apple.kernelmanager_helper.plist`: edited (2 edits) from apple (Golden Gate System volume)
   - `System/Library/LaunchDaemons/com.apple.mbsystemadministration.plist`: edited (2 edits) from apple (Golden Gate System volume)
-  - `System/Library/LaunchDaemons/com.apple.familycontrols.plist`: edited (1 edit) from apple (Golden Gate System volume)
-  - `System/Library/xpc/launchd.plist`: edited (5 edits) from apple (Golden Gate System volume, after golden-gate-userspace (hybridsearchd disabled))
+  - `System/Library/LaunchDaemons/com.apple.familycontrols.plist`: edited (2 edits) from apple (Golden Gate System volume)
+  - `System/Library/xpc/launchd.plist`: edited (6 edits) from apple (Golden Gate System volume, after golden-gate-userspace (hybridsearchd disabled))
 - **golden-gate-live-text-service** bbe6342b76f8
   - `EFI/OC/config.plist`: edited (1 edit) from oclp (OCLP's OpenCore config.plist for MacBookPro9,2, after hao-opencore)
 - **golden-gate-live-text-shared** 265504544feb

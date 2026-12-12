@@ -151,7 +151,18 @@
             ],
             "value": true
           },
-          "reason": "parentalcontrolsd starts with launchd, so it is running when the first login turns on Screen Time's app launch checks (mcxalr) and answers the first check, instead of starting then (on demand, under the first login's load) and missing mcxalr's deadline, which denies the program (the Home widget) and shows 'You don't have permission to use the application'; it keeps Apple's ProcessType (Adaptive), so its start does not compete with the boot"
+          "reason": "parentalcontrolsd starts with launchd, so it is running when the first login turns on Screen Time's app launch checks (mcxalr) and answers the first check, instead of starting then (on demand, under the first login's load) and missing mcxalr's deadline, which denies the program and shows 'You don't have permission to use the application'"
+        },
+        {
+          "id": "parental-controls-interactive",
+          "op": "plist.set",
+          "args": {
+            "key": [
+              "ProcessType"
+            ],
+            "value": "Interactive"
+          },
+          "reason": "parentalcontrolsd exits idle after ~25 s when a fresh boot sits on Language Chooser, so if it must cold-start on demand during Setup or login it must run unthrottled (Interactive) instead of Adaptive/Background, where launchd holds it past mcxalr's 5 s kernel ALR deadline and returns EACCES"
         }
       ],
       "holds": "ours",
@@ -237,7 +248,20 @@
             ],
             "value": true
           },
-          "reason": "parentalcontrolsd starts with launchd, so it is running when the first login turns on Screen Time's app launch checks (mcxalr) and answers the first check, instead of starting then (on demand, under the first login's load) and missing mcxalr's deadline, which denies the program (the Home widget) and shows 'You don't have permission to use the application'; it keeps Apple's ProcessType (Adaptive), so its start does not compete with the boot; launchd's job cache carries the same entry as the job plist"
+          "reason": "parentalcontrolsd starts with launchd, so it is running when the first login turns on Screen Time's app launch checks (mcxalr) and answers the first check, instead of starting then (on demand, under the first login's load) and missing mcxalr's deadline, which denies the program and shows 'You don't have permission to use the application'; launchd's job cache carries the same entry as the job plist"
+        },
+        {
+          "id": "parental-controls-interactive",
+          "op": "plist.set",
+          "args": {
+            "key": [
+              "LaunchDaemons",
+              "/System/Library/LaunchDaemons/com.apple.familycontrols.plist",
+              "ProcessType"
+            ],
+            "value": "Interactive"
+          },
+          "reason": "parentalcontrolsd exits idle after ~25 s when a fresh boot sits on Language Chooser, so if it must cold-start on demand during Setup or login it must run unthrottled (Interactive) instead of Adaptive/Background, where launchd holds it past mcxalr's 5 s kernel ALR deadline and returns EACCES; launchd's job cache carries the same entry as the job plist"
         }
       ],
       "holds": "ours",
