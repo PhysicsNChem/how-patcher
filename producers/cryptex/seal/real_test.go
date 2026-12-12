@@ -305,10 +305,10 @@ func TestRealStep(t *testing.T) {
 		apples: filepath.Join(e["HAO_CRYPTEX_RECIPE"], "inputs/golden_gate_userspace")}
 	tools := Tools{DMG: testDMG{run: r.run}, Apple: r.run, Say: func(s string) { t.Log(s) }}
 	var owned []string
-	s := &Step{Tools: tools, System: e["HAO_STEP_SYSTEM"], Preboot: preboot, PrebootRoot: root, PrebootDevice: "preboot", Data: data, DataDevice: "data", Group: group,
+	s := &Step{Tools: tools, System: e["HAO_STEP_SYSTEM"], Group: group,
 		Recipe: e["HAO_CRYPTEX_RECIPE"], Cache: os.Getenv("HAO_STEP_CACHE"), Families: os.Getenv("HAO_STEP_FAMILIES"), DriverKit: ownDonor(t, e["HAO_STEP_DRIVERKIT"], base),
 		Target: realTarget(t), Temp: filepath.Join(base, "mounts"),
-		euid: func() int { return 0 }, CheckPrivate: func(context.Context, string) (string, error) { return "", nil }}
+		euid: func() int { return 0 }}
 	if r.fail == "rebuild" || os.Getenv("HAO_STEP_REBUILD") == "" {
 		s.rebuilds = func(context.Context, cacherebuild.NativeRequest, string) error {
 			if r.fail == "rebuild" {
@@ -328,10 +328,28 @@ func TestRealStep(t *testing.T) {
 	}
 	defer func() { setOwner, setFlags = syscall.Chown, syscall.Chflags }()
 	began := time.Now()
-	if err := s.Prepare(context.Background()); err != nil {
+	prepStage := t.TempDir()
+	var v views
+	mounts, err := s.mountFolder(&v)
+	if err != nil {
 		t.Fatal(err)
 	}
-	err = s.Apply(context.Background(), nil)
+	rosetta, err := s.view(context.Background(), &v, filepath.Join(s.Recipe, "inputs/golden_gate_userspace/rosetta.dmg"), mounts, "rosetta", false)
+	if err != nil {
+		_ = v.close()
+		t.Fatal(err)
+	}
+	if _, err := PrepareToStage(context.Background(), s.System, rosetta, s.Recipe, s.Group, prepStage); err != nil {
+		_ = v.close()
+		t.Fatal(err)
+	}
+	_ = v.close()
+	if rec, rerr := os.ReadFile(filepath.Join(prepStage, filepath.FromSlash(recordPath))); rerr == nil {
+		_ = os.MkdirAll(filepath.Dir(filepath.Join(s.System, recordPath)), 0o755)
+		_ = os.WriteFile(filepath.Join(s.System, recordPath), rec, 0o644)
+	}
+	sealStage := t.TempDir()
+	_, _, _, err = s.ApplyToStage(context.Background(), nil, sealStage)
 	t.Logf("%.0f s; %d commands of the image tools: %d images made, %d sealed", time.Since(began).Seconds(), len(r.log), count(r.log, "newfs_apfs "), count(r.log, "apfs_prepare_cryptex "))
 	listed, _ := apple(context.Background(), "/usr/bin/hdiutil", "info")
 	if left := must(os.ReadDir(s.Temp)); len(left) != 0 || len(r.devices) != 0 || strings.Contains(string(listed), base) {

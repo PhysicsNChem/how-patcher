@@ -13,10 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lythka/hao/core/work"
+	"github.com/lythka/hao/core/delta"
 	"github.com/lythka/hao/core/pyjson"
-	"github.com/lythka/hao/producers/cryptex/seal/cachefix"
+	"github.com/lythka/hao/core/work"
 	"github.com/lythka/hao/producers/cryptex/rebuild/client"
+	"github.com/lythka/hao/producers/cryptex/seal/cachefix"
 )
 
 const (
@@ -121,10 +122,13 @@ func launcher(info []byte) []byte {
 
 // fixture is a target before the step, the two recipes' staged folders and the step for them.
 type fixture struct {
+	t       *testing.T
 	s       *Step
 	w       *world
+	preboot string
+	data    string
 	current string
-	work    string // the workspace on Data
+	work    string // private StageDir
 	family  map[string]string
 	source  []byte
 	main    []byte
@@ -137,14 +141,16 @@ type fixture struct {
 func newFixture(t *testing.T, w *world, cache bool) *fixture {
 	t.Helper()
 	base := t.TempDir()
-	c := &fixture{w: w, source: cacheFile(t, 0x11, "/usr/lib/libsystem.dylib"), main: cacheFile(t, 0x22, "/"+rootFile, "/"+keptFile, "/usr/lib/dyld"),
+	c := &fixture{t: t, w: w, source: cacheFile(t, 0x11, "/usr/lib/libsystem.dylib"), main: cacheFile(t, 0x22, "/"+rootFile, "/"+keptFile, "/usr/lib/dyld"),
 		guest: []byte(thin(0x100000c, 7)), app: []byte(thin(0x100000c, 8))}
 	stub, appStub := launcher([]byte("<plist/>")), launcher(nil)
 	c.result = append(append([]byte(nil), c.guest...), stub...)
 	c.appResult = append(append([]byte(nil), c.app...), appStub...)
 	system, preboot, data, recipe, rebuild := filepath.Join(base, "system"), filepath.Join(base, "preboot"), filepath.Join(base, "data"), filepath.Join(base, "userspace"), filepath.Join(base, "cache")
+	c.preboot = preboot
+	c.data = data
 	c.current = filepath.Join(preboot, group, "cryptex1/current")
-	c.work = filepath.Join(data, "private/var/db/hao/cache-install", group)
+	c.work = filepath.Join(base, "stage")
 	const stubs = "System/Volumes/Preboot/Cryptexes/OS/"
 	rows := pyjson.New().Set("builder", "builder_row").Set("catalog", "catalog_row")
 	for _, role := range nativeRoles {
@@ -218,16 +224,10 @@ func newFixture(t *testing.T, w *world, cache bool) *fixture {
 			rootFile, rootFile, sum([]byte("root"))),
 		"retired-roots.txt": "# folded in\n/" + rootFile + "\n",
 	}
-	root, err := os.OpenRoot(preboot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { root.Close() })
-	c.s = &Step{Tools: w.tools(), System: system, Preboot: preboot, PrebootRoot: root, PrebootDevice: "preboot-uuid", Data: data, DataDevice: "data-uuid",
+	c.s = &Step{Tools: w.tools(), System: system,
 		Group: group, Recipe: recipe, DriverKit: filepath.Join(base, "driverkit"), Temp: filepath.Join(base, "temp"),
 		Target: cachefix.Target{Model: "MacBookPro9,2", Data: []byte(`{"model_gates": {"renamed": "NacBookPro9,2"}}`)},
 		now:    func() time.Time { return time.Unix(1_800_000_000, 0) }, euid: func() int { return 0 }, machine: "arm64",
-		CheckPrivate: func(context.Context, string) (string, error) { return "", nil },
 		EmbedLaunchers: func(_ context.Context, payloadDir, cryptexName, mountDir string) (int, int, error) {
 			raw, err := os.ReadFile(filepath.Join(payloadDir, "embed/manifest.json"))
 			if err != nil {
@@ -339,12 +339,145 @@ func newFixture(t *testing.T, w *world, cache bool) *fixture {
 	return c
 }
 
-// run does the step as the assembler does: the first part at its own turn, then the images.
-func (c *fixture) run() error {
-	if err := c.s.Prepare(context.Background()); err != nil {
+// prepare runs pure PrepareToStage against a read-only Rosetta mount, verifies the System was
+// untouched by the producer, then simulates disk/image applying staged outputs onto System/Preboot.
+func (c *fixture) prepare() error {
+	ctx := context.Background()
+	var v views
+	mounts, err := c.s.mountFolder(&v)
+	if err != nil {
 		return err
 	}
-	return c.s.Apply(context.Background(), nil)
+	rosetta, err := c.s.view(ctx, &v, filepath.Join(c.s.Recipe, "inputs/golden_gate_userspace/rosetta.dmg"), mounts, "rosetta", false)
+	if err != nil {
+		_ = v.close()
+		return err
+	}
+	prepStage := c.t.TempDir()
+	plan, err := PrepareToStage(ctx, c.s.System, rosetta, c.s.Recipe, c.s.Group, prepStage)
+	err = errors.Join(err, v.close())
+	if err != nil {
+		return err
+	}
+	if exists(filepath.Join(c.s.System, recordPath)) {
+		return errors.New("pure PrepareToStage mutated System directly")
+	}
+	for _, rel := range plan.PrebootVersionTargets {
+		dst := filepath.Join(c.preboot, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+		b, err := os.ReadFile(filepath.Join(c.s.System, versionPlist))
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(dst, b, 0o644); err != nil {
+			return err
+		}
+	}
+	rec, err := os.ReadFile(filepath.Join(prepStage, filepath.FromSlash(recordPath)))
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(filepath.Join(c.s.System, recordPath)), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(c.s.System, recordPath), rec, 0o644)
+}
+
+// apply runs pure ApplyToStage into private c.work, verifies System/Preboot/Data were untouched
+// during producer execution, then simulates disk/image placing the staged outputs.
+func (c *fixture) apply() error {
+	ctx := context.Background()
+	_ = os.RemoveAll(c.work)
+	if err := os.MkdirAll(c.work, 0o700); err != nil {
+		return err
+	}
+	defer os.RemoveAll(c.work)
+	beforeRec, _ := os.ReadFile(filepath.Join(c.s.System, recordPath))
+	plan, sysDelta, _, err := c.s.ApplyToStage(ctx, nil, c.work)
+	if err != nil {
+		return err
+	}
+	// Mechanical purity check: System record and Preboot images must be untouched before disk/image runs,
+	// and _work scratch must be cleaned up leaving only declared staged outputs.
+	if afterRec, _ := os.ReadFile(filepath.Join(c.s.System, recordPath)); !bytes.Equal(beforeRec, afterRec) {
+		return errors.New("pure ApplyToStage mutated System record directly")
+	}
+	if exists(filepath.Join(c.work, "_work")) {
+		return errors.New("pure ApplyToStage left _work scratch in StageDir")
+	}
+	for name, want := range map[string]string{"os.dmg": "the earlier OS image", "os.clone.dmg": "the earlier OS image", "app.dmg": "the earlier App image"} {
+		if got := read(c.t, filepath.Join(c.current, name)); got != want {
+			return fmt.Errorf("pure ApplyToStage replaced Preboot %s directly", name)
+		}
+	}
+	if !exists(filepath.Join(c.s.System, rootFile)) || exists(filepath.Join(c.s.System, foldRecord)) {
+		return errors.New("pure ApplyToStage mutated System files directly")
+	}
+	// Simulate disk/image applying CryptexSealPlan + Delta onto Preboot, System, and Data.
+	osData, err := os.ReadFile(filepath.Join(c.work, filepath.FromSlash(plan.OSImageStage)))
+	if err != nil {
+		return err
+	}
+	appData, err := os.ReadFile(filepath.Join(c.work, filepath.FromSlash(plan.AppImageStage)))
+	if err != nil {
+		return err
+	}
+	for name, body := range map[string][]byte{"os.dmg": osData, "os.clone.dmg": osData, "app.dmg": appData} {
+		if err := os.WriteFile(filepath.Join(c.current, name), body, 0o600); err != nil {
+			return err
+		}
+	}
+	linkDir := filepath.Join(c.preboot, "Cryptexes/Rosetta/System/Library")
+	if err := os.MkdirAll(linkDir, 0o755); err != nil {
+		return err
+	}
+	_ = os.Remove(filepath.Join(linkDir, "dyld"))
+	if err := os.Symlink("../../../OS/System/Library/dyld", filepath.Join(linkDir, "dyld")); err != nil {
+		return err
+	}
+	for _, e := range sysDelta.Entries {
+		dst := filepath.Join(c.s.System, filepath.FromSlash(e.Path))
+		if e.Verb == delta.VerbRemoved {
+			if err := os.Remove(dst); err != nil {
+				return err
+			}
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(c.work, filepath.FromSlash(e.Path)))
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(dst, raw, 0o644); err != nil {
+			return err
+		}
+	}
+	for _, rel := range plan.DataWrites {
+		raw, err := os.ReadFile(filepath.Join(c.work, "data", filepath.FromSlash(rel)))
+		if err != nil {
+			return err
+		}
+		dst := filepath.Join(c.data, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(dst, raw, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// run does the step as the assembler does: the first part at its own turn, then the images.
+func (c *fixture) run() error {
+	if err := c.prepare(); err != nil {
+		return err
+	}
+	return c.apply()
 }
 
 func count(log []string, prefix string) (n int) {
@@ -364,7 +497,7 @@ func (c *fixture) unchanged(t *testing.T, when string) {
 			t.Errorf("%s: %s was replaced before the new images were complete", when, name)
 		}
 	}
-	for _, name := range []string{osWorkName, appWorkName, ".hao-install-clone.dmg"} {
+	for _, name := range []string{".golden-gate-os.dmg", ".golden-gate-app.dmg", ".hao-install-clone.dmg"} {
 		if exists(filepath.Join(c.current, name)) {
 			t.Errorf("%s: %s was left on Preboot", when, name)
 		}
@@ -410,18 +543,18 @@ func TestOneImageWithRosettasRepairedCache(t *testing.T) {
 	if exists(filepath.Join(osVolume, ".hidden")) || exists(filepath.Join(osVolume, dyldDir, sidecar)) {
 		t.Error("a file that is not the cryptex's was copied")
 	}
-	if !w.sealed[filepath.Join(c.current, osWorkName)] || read(t, filepath.Join(c.current, "os.clone.dmg")) != read(t, filepath.Join(c.current, "os.dmg")) {
+	if !w.sealed[filepath.Join(c.work, "preboot/os.dmg")] || read(t, filepath.Join(c.current, "os.clone.dmg")) != read(t, filepath.Join(c.current, "os.dmg")) {
 		t.Error("the OS image is not sealed, or the clone is not the new OS image")
 	}
 	appVolume := w.volume(filepath.Join(c.current, "app.dmg"))
 	if read(t, filepath.Join(appVolume, safari)) != string(c.appResult) {
 		t.Error("the App image lacks its files")
 	}
-	if link, _ := os.Readlink(filepath.Join(c.s.Preboot, "Cryptexes/Rosetta/System/Library/dyld")); link != "../../../OS/System/Library/dyld" {
+	if link, _ := os.Readlink(filepath.Join(c.preboot, "Cryptexes/Rosetta/System/Library/dyld")); link != "../../../OS/System/Library/dyld" {
 		t.Error("no Rosetta cache alias", link)
 	}
 	for _, rel := range []string{versionPlist, "boot/" + versionPlist, "cryptex1/current/SystemVersion.plist"} {
-		if read(t, filepath.Join(c.s.Preboot, group, rel)) != versionText {
+		if read(t, filepath.Join(c.preboot, group, rel)) != versionText {
 			t.Error("no SystemVersion.plist at", rel)
 		}
 	}
@@ -458,7 +591,7 @@ func TestOneImageWithRosettasRepairedCache(t *testing.T) {
 func TestOneImageWithTheRebuiltCache(t *testing.T) {
 	w := newWorld(t)
 	c := newFixture(t, w, true)
-	if err := c.s.Prepare(context.Background()); err != nil {
+	if err := c.prepare(); err != nil {
 		t.Fatal(err)
 	}
 	// the first part, at its own turn, makes no image and leaves the record for the second
@@ -466,9 +599,7 @@ func TestOneImageWithTheRebuiltCache(t *testing.T) {
 		t.Fatal("the first part built something")
 	}
 	c.unchanged(t, "after the first part")
-	put(t, filepath.Join(c.work, "build.log"), "an earlier failure")
-	put(t, filepath.Join(c.work, "family/half"), "an earlier run's")
-	if err := c.s.Apply(context.Background(), nil); err != nil {
+	if err := c.apply(); err != nil {
 		t.Fatal(err, "\n", strings.Join(w.log, "\n"))
 	}
 	if made, sealed := count(w.log, "newfs_apfs "), count(w.log, "apfs_prepare_cryptex "); made != 2 || sealed != 2 || c.builds != 1 {
@@ -505,7 +636,7 @@ func TestOneImageWithTheRebuiltCache(t *testing.T) {
 			t.Errorf("the fold's record lacks %s:\n%s", want, record)
 		}
 	}
-	manifest := read(t, filepath.Join(c.s.Data, "private/var/db/hao/manifests/shared-cache-family.json"))
+	manifest := read(t, filepath.Join(c.data, "private/var/db/hao/manifests/shared-cache-family.json"))
 	if !strings.Contains(manifest, `"System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_x86_64": {`) || !strings.Contains(manifest, sum(c.main)) {
 		t.Error("the list of the installed family:", manifest)
 	}
@@ -520,30 +651,26 @@ func TestStopsLeaveTheTarget(t *testing.T) {
 	for _, cache := range []bool{false, true} {
 		w := newWorld(t)
 		c := newFixture(t, w, cache)
-		if err := c.s.Prepare(context.Background()); err != nil {
+		if err := c.prepare(); err != nil {
 			t.Fatal(err)
 		}
 		first := len(w.log)
-		if err := c.s.Apply(context.Background(), nil); err != nil {
+		if err := c.apply(); err != nil {
 			t.Fatal(err)
 		}
-		commands, placing, parts := w.log, 0, map[string]int{}
-		for i, line := range commands {
-			if strings.HasPrefix(line, "chflags ") && strings.HasSuffix(line, "/app.dmg") {
-				placing = i // the last command before the new images take their places
-			}
-		}
+		commands, parts := w.log, map[string]int{}
 		for i := first; i < len(commands); i++ {
 			if strings.HasPrefix(commands[i], "say ") {
 				continue
 			}
 			w := newWorld(t)
 			c := newFixture(t, w, cache)
-			if err := c.s.Prepare(context.Background()); err != nil {
+			if err := c.prepare(); err != nil {
 				t.Fatal(err)
 			}
 			w.fail = i
-			err := c.s.Apply(context.Background(), nil)
+			stage := t.TempDir()
+			_, _, _, err := c.s.ApplyToStage(context.Background(), nil, stage)
 			when := fmt.Sprintf("cache %v, command %d (%s)", cache, i, commands[i])
 			var stop *work.Stop
 			if !errors.As(err, &stop) || stop.Left == "" || len(stop.Do) == 0 {
@@ -553,16 +680,12 @@ func TestStopsLeaveTheTarget(t *testing.T) {
 			if (len(w.attached) != 0 || len(must(os.ReadDir(c.s.Temp))) != 0) && !detach {
 				t.Errorf("%s: images or mount points were left: %v", when, w.attached)
 			}
-			if i <= placing {
-				if !detach {
-					c.unchanged(t, when)
-				}
-				parts[strings.Fields(commands[i])[0]]++
-			} else if !strings.Contains(stop.Left, "new cryptex images are on Preboot") || !strings.Contains(stop.Do[0], "from the start") {
-				t.Errorf("%s: the state says %q", when, stop.Left)
+			if !detach {
+				c.unchanged(t, when)
 			}
+			parts[strings.Fields(commands[i])[0]]++
 		}
-		t.Logf("cache %v: %d commands, each failed once; nothing is placed before command %d; by tool: %v", cache, len(commands)-first, placing, parts)
+		t.Logf("cache %v: %d commands, each failed once; target always unchanged; by tool: %v", cache, len(commands)-first, parts)
 	}
 }
 
@@ -597,11 +720,11 @@ func TestRefusals(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
 			c := newFixture(t, w, true)
-			if err := c.s.Prepare(context.Background()); err != nil {
+			if err := c.prepare(); err != nil {
 				t.Fatal(err)
 			}
 			change(c)
-			err := c.s.Apply(context.Background(), nil)
+			_, _, _, err := c.s.ApplyToStage(context.Background(), nil, t.TempDir())
 			var h *Halt
 			var refused *cachefix.Refused
 			if code == 0 && (!errors.As(err, &refused) || !strings.Contains(refused.Text, text)) || code != 0 && (!errors.As(err, &h) || h.Code != code || !strings.Contains(h.Text, text)) {
@@ -619,9 +742,6 @@ func TestRefusals(t *testing.T) {
 	}
 	check("not root", 5, "runs as root", func(c *fixture) { c.s.euid = func() int { return 501 } })
 	check("another group", 5, "invalid target volume group", func(c *fixture) { c.s.Group = ".." })
-	check("a workspace others can change", 5, "cache workspace is not private: /x can be written by others", func(c *fixture) {
-		c.s.CheckPrivate = func(context.Context, string) (string, error) { return "/x can be written by others", nil }
-	})
 	check("an inventory of another build", 4, "belongs to another build", func(c *fixture) { rewrite(c, "build/cache/inputs.json", `"build": "26B131"`, `"build": "26A428"`) })
 	check("no space budget", 4, "invalid cache installation space budget", func(c *fixture) {
 		rewrite(c, "build/cache/inputs.json", `"install_space_bytes": 1000`, `"install_space_bytes": 0`)
@@ -673,18 +793,9 @@ func TestRefusals(t *testing.T) {
 		os.WriteFile(filepath.Join(c.s.Cache, "build/fold/providers.txt"), []byte("R "+rootFile+"\n"), 0o644)
 	})
 
-	// the first part's own
-	w := newWorld(t)
-	c := newFixture(t, w, false)
-	if err := os.RemoveAll(c.current); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.s.Prepare(context.Background()); err == nil || !strings.Contains(err.Error(), "no cryptex folder") || len(w.log) != 0 {
-		t.Fatal(err, w.log)
-	}
 	// the images without the first part: refused before anything is made
-	c = newFixture(t, newWorld(t), false)
-	if err := c.s.Apply(context.Background(), nil); err == nil || !strings.Contains(err.Error(), "first part") {
+	c := newFixture(t, newWorld(t), false)
+	if _, _, _, err := c.s.ApplyToStage(context.Background(), nil, t.TempDir()); err == nil || !strings.Contains(err.Error(), "first part") {
 		t.Fatal(err)
 	}
 }

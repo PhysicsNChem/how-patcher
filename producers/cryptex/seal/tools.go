@@ -76,14 +76,6 @@ func (t *Tools) requireDMG() (diskio.DMG, error) {
 	return t.DMG, nil
 }
 
-func (t *Tools) enableOwnership(ctx context.Context, device string) error {
-	d, err := t.requireDMG()
-	if err != nil {
-		return err
-	}
-	return d.EnableOwnership(ctx, device)
-}
-
 func (t *Tools) sealImage(ctx context.Context, image string) (string, error) {
 	d, err := t.requireDMG()
 	if err != nil {

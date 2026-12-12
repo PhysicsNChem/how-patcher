@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/lythka/hao/core/artifact"
 	"github.com/lythka/hao/core/delta"
@@ -80,6 +81,7 @@ func ApplyDelta(ctx context.Context, stageDir, mountRoot string, d *delta.Delta,
 			status = delta.StatusTested
 		}
 		if e.Verb == delta.VerbRemoved {
+			_ = syscall.Chflags(dst, 0)
 			if err := os.Remove(dst); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return fmt.Errorf("apply delta %s: remove %s: %w", d.Part, rel, err)
 			}

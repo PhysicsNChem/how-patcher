@@ -269,18 +269,24 @@ func TestRecordProducerDeltaAndCatchUndeclaredDrift(t *testing.T) {
 	}
 	must(t, a.ensureStockBaseline(ctx, "system", delta.PartSystem))
 
-	// Simulate native producer mutating declared paths (modify, add, remove).
-	must(t, os.WriteFile(filepath.Join(sysDir, calcRel), []byte("stubbed-fat"), 0o755))
-	must(t, os.WriteFile(filepath.Join(sysDir, addedRel), []byte(`{"embedded":1}`), 0o644))
-	must(t, os.Remove(filepath.Join(sysDir, staleRel)))
-	must(t, a.recordProducerDelta(ctx, &delta.Delta{
+	// Stage pure producer outputs into private StageDir and apply via disk/image.ApplyDelta.
+	stageDir := t.TempDir()
+	must(t, os.MkdirAll(filepath.Join(stageDir, filepath.Dir(calcRel)), 0o755))
+	must(t, os.MkdirAll(filepath.Join(stageDir, filepath.Dir(addedRel)), 0o755))
+	must(t, os.WriteFile(filepath.Join(stageDir, calcRel), []byte("stubbed-fat"), 0o755))
+	must(t, os.WriteFile(filepath.Join(stageDir, addedRel), []byte(`{"embedded":1}`), 0o644))
+	if stock, err := a.schema3Stock(delta.PartSystem); err == nil && stock != nil {
+		a.deltas.AttachStock(stock)
+	}
+	must(t, diskimg.ApplyDelta(ctx, stageDir, sysDir, &delta.Delta{
 		Part: delta.PartSystem,
 		Entries: []delta.Entry{
-			{Path: calcRel, Reason: "embedded launcher stub"},
-			{Path: addedRel, Reason: "install record"},
+			{Path: calcRel, Mode: "0755", Reason: "embedded launcher stub"},
+			{Path: addedRel, Mode: "0644", Reason: "install record"},
 			{Path: staleRel, Verb: delta.VerbRemoved, Reason: "stale AOT cache removed"},
 		},
-	}, "hao-runtime-fold-catalog"))
+	}, a.deltas, "hao-runtime-fold-catalog"))
+	must(t, a.writeDeltas())
 
 	// Checkpoint MUST pass when every mutation is declared.
 	must(t, a.verifyStageCheckpoint(ctx, "system", delta.PartSystem))

@@ -24,7 +24,6 @@ type Wiring struct {
 	InstallDriverKit func(ctx context.Context, rep *work.Report, artifactDir string, targetRoot *os.Root) error
 	PlanCarrier      func(cache, row *os.Root) (*producer.IdentityCarrierResult, error)
 	RunRebuild       func(ctx context.Context, rep *work.Report, w worker.Worker, payload any, outDir string) (*worker.Result, error)
-	CheckPrivate     func(ctx context.Context, path string) (string, error)
 	ProducerStamps   func() map[string]string
 }
 
@@ -36,7 +35,7 @@ func Producers(w Wiring) []producer.Producer {
 			Family:       "cryptex",
 			Package:      "producers/cryptex/seal",
 			Pure:         true,
-			Reads:        []string{"system", "preboot", "data", "recipe", "rosetta", "cache", "families", "driverkit"},
+			Reads:        []string{"system", "recipe", "rosetta", "data", "cache", "families", "driverkit"},
 			Writes:       []string{"system", "preboot", "data"},
 			HookRecipes:  []string{"golden-gate-userspace", "golden-gate-shared-cache-install"},
 			StageRecipes: []string{"golden-gate-userspace", "golden-gate-shared-cache-install"},
@@ -56,6 +55,9 @@ func Producers(w Wiring) []producer.Producer {
 			if !ok {
 				return producer.Result{}, fmt.Errorf("cryptex.seal: expected CryptexSealSettings, got %T", req.Settings)
 			}
+			if req.StageDir == "" {
+				return producer.Result{}, errors.New("cryptex.seal: private StageDir is required")
+			}
 			viewDir := func(k string) string {
 				if v := req.Views[k]; v != nil && v.Root() != nil {
 					return v.Root().Name()
@@ -68,11 +70,12 @@ func Producers(w Wiring) []producer.Producer {
 				return producer.Result{}, errors.New("cryptex.seal: read-only system and recipe views are required")
 			}
 
-			// Pure staged prepare mode: when a read-only rosetta view and private StageDir are provided,
-			// validate prespecialization and stage golden-gate-userspace.json without mutating any volume.
-			if rosettaDir := viewDir("rosetta"); rosettaDir != "" && cs.Phase == "prepare" {
-				if req.StageDir == "" {
-					return producer.Result{}, errors.New("cryptex.seal(prepare): private StageDir is required")
+			// Pure staged prepare mode: validate prespecialization against read-only system/rosetta/recipe
+			// and stage golden-gate-userspace.json strictly inside req.StageDir.
+			if cs.Phase == "prepare" {
+				rosettaDir := viewDir("rosetta")
+				if rosettaDir == "" {
+					return producer.Result{}, errors.New("cryptex.seal(prepare): read-only rosetta view is required")
 				}
 				plan, err := PrepareToStage(ctx, sysDir, rosettaDir, recDir, cs.Group, req.StageDir)
 				if err != nil {
@@ -107,17 +110,6 @@ func Producers(w Wiring) []producer.Producer {
 				}, nil
 			}
 
-			preDir := viewDir("preboot")
-			dataDir := viewDir("data")
-			if preDir == "" || dataDir == "" {
-				return producer.Result{}, errors.New("cryptex.seal: preboot and data views are required for sealing")
-			}
-			preRoot, err := os.OpenRoot(preDir)
-			if err != nil {
-				return producer.Result{}, err
-			}
-			defer preRoot.Close()
-
 			var dmgHandle diskio.DMG
 			if w.NewDMG != nil {
 				dmgHandle = w.NewDMG(nil)
@@ -129,11 +121,7 @@ func Producers(w Wiring) []producer.Producer {
 			step := &Step{
 				Tools:            Tools{DMG: dmgHandle, Say: req.Say},
 				System:           sysDir,
-				Preboot:          preDir,
-				PrebootRoot:      preRoot,
-				PrebootDevice:    cs.PrebootDevice,
-				Data:             dataDir,
-				DataDevice:       cs.DataDevice,
+				DataView:         viewDir("data"),
 				Group:            cs.Group,
 				Recipe:           recDir,
 				Cache:            viewDir("cache"),
@@ -143,37 +131,20 @@ func Producers(w Wiring) []producer.Producer {
 				SealedCacheDir:   cs.SealedCacheDir,
 				KitInputsDigest:  cs.KitInputsDigest,
 				ProducerStamps:   stamps,
-				CheckPrivate:     w.CheckPrivate,
 				EmbedLaunchers:   w.EmbedLaunchers,
 				InstallDriverKit: w.InstallDriverKit,
 				PlanCarrier:      w.PlanCarrier,
 				RunRebuild:       w.RunRebuild,
 			}
-			sysDelta := &delta.Delta{
-				Part: delta.PartSystem,
-				Entries: []delta.Entry{
-					{Path: recordPath, Reason: "golden-gate-userspace cryptex record"},
-				},
-			}
-			if cs.Phase == "prepare" || cs.Recipe == "golden-gate-userspace" {
-				if err := step.Prepare(ctx); err != nil {
-					return producer.Result{}, err
-				}
-				if step.Cache != "" {
-					return producer.Result{Delta: sysDelta}, nil
-				}
-				if err := step.Apply(ctx, req.Report); err != nil {
-					return producer.Result{}, err
-				}
-				return producer.Result{Delta: sysDelta}, nil
-			}
-			if err := step.Apply(ctx, req.Report); err != nil {
+			plan, sysDelta, arts, err := step.ApplyToStage(ctx, req.Report, req.StageDir)
+			if err != nil {
 				return producer.Result{}, err
 			}
-			if step.Cache != "" {
-				sysDelta.Entries = append(sysDelta.Entries, delta.Entry{Path: foldRecord, Reason: "shared cache fold record"})
-			}
-			return producer.Result{Delta: sysDelta}, nil
+			return producer.Result{
+				Output:    plan,
+				Artifacts: arts,
+				Delta:     sysDelta,
+			}, nil
 		}),
 		producer.NewFunc(producer.Spec{
 			Name:    producer.OpCryptexPreflight,

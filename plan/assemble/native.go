@@ -12,8 +12,11 @@ import (
 	"github.com/lythka/hao/core/delta"
 	"github.com/lythka/hao/core/producer"
 	"github.com/lythka/hao/core/work"
+	"github.com/lythka/hao/disk/dmg"
 	diskimg "github.com/lythka/hao/disk/image"
+	"github.com/lythka/hao/plan/detect"
 	"github.com/lythka/hao/plan/schema3"
+	engine "github.com/lythka/hao/plan/sys"
 )
 
 // cacheRecipe is the recipe whose turn the cryptex step waits for when the set has it: the rebuild reads the System
@@ -85,6 +88,10 @@ func (a *assembler) runOp(ctx context.Context, rep *work.Report, op string, it i
 // private StageDir, then hands its returned plan or Delta to disk/image (exclusive disk
 // ownership of mounted volume mutations).
 func (a *assembler) runPureOp(ctx context.Context, rep *work.Report, op string, sp producer.Spec, it item, env map[string]string) error {
+	if op == producer.OpCryptexSeal {
+		return a.runCryptexSeal(ctx, rep, it)
+	}
+
 	stageBase := a.work
 	if stageBase == "" {
 		stageBase = os.TempDir()
@@ -112,102 +119,34 @@ func (a *assembler) runPureOp(ctx context.Context, rep *work.Report, op string, 
 		return nil
 	}
 
-	var cryptexSettings *producer.CryptexSealSettings
-	if op == producer.OpCryptexSeal {
-		hookEnv := a.hookEnvironment(it)
-		targetModel, targetData, err := readTargetInfo(hookEnv)
-		if err != nil {
-			return err
-		}
-		for _, key := range []string{"preboot", "data"} {
-			if err := a.refreshMount(ctx, key); err != nil {
-				return err
-			}
-		}
-		var userspaceDir, cacheRecipeDir string
-		for _, h := range a.config.Hooks {
-			switch {
-			case isUserspaceHook(h.Name):
-				userspaceDir = hookPath(h)
-			case h.Name == cacheRecipe:
-				cacheRecipeDir = hookPath(h)
-			}
-		}
-		if userspaceDir == "" {
-			userspaceDir = hookDir(it)
-		}
-		cs := producer.CryptexSealSettings{
-			Recipe:        it.recipe,
-			Phase:         it.phase,
-			Group:         a.group,
-			PrebootDevice: hookEnv["PBU"],
-			DataDevice:    hookEnv["DATU"],
-			TargetModel:   targetModel,
-			TargetData:    targetData,
-		}
-		if a.build != nil && a.build.BaseCacheDir != "" && a.target != nil && a.target.Kind() == "image" && cacheRecipeDir != "" {
-			if dig, derr := a.cryptexKitInputsDigest(userspaceDir, cacheRecipeDir, hookEnv["TAHOE_DRIVERKIT_ARTIFACT"]); derr == nil && dig != "" {
-				cs.SealedCacheDir = filepath.Join(a.build.BaseCacheDir, "cryptex-v1")
-				cs.KitInputsDigest = dig
-			}
-		}
-		cryptexSettings = &cs
-		for _, kv := range [][2]string{
-			{"system", a.mounts["system"]},
-			{"preboot", a.mounts["preboot"]},
-			{"data", a.mounts["data"]},
-			{"recipe", userspaceDir},
-		} {
-			if kv[1] == "" {
-				return fmt.Errorf("pure producer %s: required view %q is missing", op, kv[0])
-			}
-			if err := addView(kv[0], kv[1]); err != nil {
-				return err
-			}
-		}
-		for _, kv := range [][2]string{
-			{"cache", cacheRecipeDir},
-			{"families", a.config.CacheFamily},
-			{"driverkit", hookEnv["TAHOE_DRIVERKIT_ARTIFACT"]},
-		} {
-			if kv[1] != "" {
-				if err := addView(kv[0], kv[1]); err != nil {
-					return err
-				}
-			}
-		}
-	}
-
 	needPristine := false
-	if op != producer.OpCryptexSeal {
-		for _, name := range sp.Reads {
-			switch name {
-			case "system", "esp", "data", "preboot", "recovery":
-				mnt := a.mounts[name]
-				if mnt == "" {
-					return fmt.Errorf("pure producer %s: required mount %q is missing", op, name)
-				}
-				if err := addView(name, mnt); err != nil {
-					return err
-				}
-			case "recipe":
-				dir := hookDir(it)
-				if dir == "" {
-					return fmt.Errorf("pure producer %s: recipe folder is missing", op)
-				}
-				if err := addView("recipe", dir); err != nil {
-					return err
-				}
-			case "native_donor":
-				if a.config.Donors["native"] == "" {
-					return fmt.Errorf("pure producer %s: kit names no Tahoe native donors", op)
-				}
-				if err := addView("native_donor", filepath.Join(a.config.Donors["native"], "payload/system")); err != nil {
-					return err
-				}
-			case "pristine":
-				needPristine = true
+	for _, name := range sp.Reads {
+		switch name {
+		case "system", "esp", "data", "preboot", "recovery":
+			mnt := a.mounts[name]
+			if mnt == "" {
+				return fmt.Errorf("pure producer %s: required mount %q is missing", op, name)
 			}
+			if err := addView(name, mnt); err != nil {
+				return err
+			}
+		case "recipe":
+			dir := hookDir(it)
+			if dir == "" {
+				return fmt.Errorf("pure producer %s: recipe folder is missing", op)
+			}
+			if err := addView("recipe", dir); err != nil {
+				return err
+			}
+		case "native_donor":
+			if a.config.Donors["native"] == "" {
+				return fmt.Errorf("pure producer %s: kit names no Tahoe native donors", op)
+			}
+			if err := addView("native_donor", filepath.Join(a.config.Donors["native"], "payload/system")); err != nil {
+				return err
+			}
+		case "pristine":
+			needPristine = true
 		}
 	}
 
@@ -218,8 +157,6 @@ func (a *assembler) runPureOp(ctx context.Context, rep *work.Report, op string, 
 			settings = producer.KernelLinkSettings{Group: a.group}
 		case producer.OpRuntimeEmbed:
 			settings = producer.RuntimeEmbedSettings{Recipe: it.recipe}
-		case producer.OpCryptexSeal:
-			settings = *cryptexSettings
 		}
 		res, rerr := producer.Default().Run(pctx, op, producer.Request{
 			Views:    views,
@@ -233,11 +170,6 @@ func (a *assembler) runPureOp(ctx context.Context, rep *work.Report, op string, 
 		}
 		if rerr != nil {
 			return rerr
-		}
-		if op == producer.OpCryptexSeal {
-			if _, staged := res.Output.(*producer.CryptexPreparePlan); !staged {
-				return a.recordProducerDelta(pctx, res.Delta, it.recipe)
-			}
 		}
 		if kp, ok := res.Output.(*producer.KernelLinkPlan); ok {
 			if err := a.refreshMount(pctx, "preboot"); err != nil {
@@ -360,85 +292,195 @@ func volumeKeyForPart(part delta.Part) string {
 	}
 }
 
-// recordProducerDelta records every path explicitly declared in a producer's returned Result.Delta
-// into the assemble delta ledger by inspecting the actual on-disk file/symlink at the target mount.
-// Undeclared filesystem mutations remain absent from the ledger and are still caught by verifyStageCheckpoint.
-func (a *assembler) recordProducerDelta(ctx context.Context, d *delta.Delta, recipe string) error {
-	if d == nil || len(d.Entries) == 0 || a.deltas == nil {
-		return nil
+// runCryptexSeal executes pure OpCryptexSeal with strictly read-only views and private staging,
+// handing every mounted volume mutation (Preboot, System, Data) exclusively to disk/image.
+func (a *assembler) runCryptexSeal(ctx context.Context, rep *work.Report, it item) error {
+	hookEnv := a.hookEnvironment(it)
+	targetModel, targetData, err := readTargetInfo(hookEnv)
+	if err != nil {
+		return err
 	}
-	volKey := volumeKeyForPart(d.Part)
-	mountPath := a.mounts[volKey]
-	if mountPath == "" {
-		return nil
-	}
-	if stock, err := a.schema3Stock(d.Part); err == nil && stock != nil {
-		a.deltas.AttachStock(stock)
-	}
-	for _, e := range d.Entries {
-		rel := strings.TrimPrefix(filepath.ToSlash(e.Path), "/")
-		if rel == "" || rel == "." {
-			continue
-		}
-		patchName := e.Patch
-		if patchName == "" {
-			patchName = recipe
-		}
-		reason := e.Reason
-		if reason == "" {
-			reason = "native producer " + patchName
-		}
-		status := e.Status
-		if status == "" {
-			status = delta.StatusTested
-		}
-		if e.Verb == delta.VerbRemoved {
-			if err := a.deltas.RecordRemove(d.Part, rel, patchName, reason, status); err != nil {
-				return err
-			}
-			continue
-		}
-		full := filepath.Join(mountPath, filepath.FromSlash(rel))
-		st, err := os.Lstat(full)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("record producer delta %s (%s): %w", patchName, rel, err)
-		}
-		if st.IsDir() {
-			continue
-		}
-		rec := delta.Entry{
-			Path:   rel,
-			Patch:  patchName,
-			Status: status,
-			Reason: reason,
-			Ops:    e.Ops,
-			Origin: e.Origin,
-		}
-		if st.Mode()&os.ModeSymlink != 0 {
-			target, rerr := os.Readlink(full)
-			if rerr != nil {
-				return fmt.Errorf("record producer delta %s (%s): %w", patchName, rel, rerr)
-			}
-			rec.Kind = delta.KindSymlink
-			rec.Target = target
-		} else {
-			sum, herr := work.HashFile(ctx, nil, full, nil)
-			if herr != nil {
-				return fmt.Errorf("record producer delta %s (%s): %w", patchName, rel, herr)
-			}
-			rec.Kind = delta.KindFile
-			rec.SHA256 = sum
-			rec.Size = st.Size()
-			rec.Mode = delta.PermissionMode(st.Mode())
-		}
-		if err := a.deltas.RecordInstall(d.Part, rec); err != nil {
+	for _, key := range []string{"preboot", "data"} {
+		if err := a.refreshMount(ctx, key); err != nil {
 			return err
 		}
 	}
-	return a.writeDeltas()
+	var userspaceDir, cacheRecipeDir string
+	for _, h := range a.config.Hooks {
+		switch {
+		case isUserspaceHook(h.Name):
+			userspaceDir = hookPath(h)
+		case h.Name == cacheRecipe:
+			cacheRecipeDir = hookPath(h)
+		}
+	}
+	if userspaceDir == "" {
+		userspaceDir = hookDir(it)
+	}
+	sysMount, preMount, dataMount := a.mounts["system"], a.mounts["preboot"], a.mounts["data"]
+	if sysMount == "" || preMount == "" || dataMount == "" {
+		return errors.New("cryptex.seal: mounted system, preboot, and data volumes are required")
+	}
+
+	doPrepare := it.phase == "prepare" || isUserspaceHook(it.recipe)
+	doSeal := !doPrepare || cacheRecipeDir == ""
+
+	if doPrepare {
+		stageBase := a.work
+		if stageBase == "" {
+			stageBase = os.TempDir()
+		}
+		prepStage, err := os.MkdirTemp(stageBase, "stage-cryptex-prep-*")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(prepStage)
+
+		rosettaDMG := filepath.Join(userspaceDir, "inputs/golden_gate_userspace/rosetta.dmg")
+		if err := a.attachReadOnly(ctx, rosettaDMG, filepath.Join(stageBase, "rosetta-prepare"), func(rosRoot *os.Root) error {
+			sysView, err := diskimg.OpenReadOnlyView("system", sysMount)
+			if err != nil {
+				return err
+			}
+			defer sysView.Close()
+			recView, err := diskimg.OpenReadOnlyView("recipe", userspaceDir)
+			if err != nil {
+				return err
+			}
+			defer recView.Close()
+			res, err := producer.Default().Run(ctx, producer.OpCryptexSeal, producer.Request{
+				Views: map[string]artifact.View{
+					"system":  sysView,
+					"recipe":  recView,
+					"rosetta": artifact.WrapRoot("rosetta", rosRoot),
+				},
+				StageDir: prepStage,
+				Report:   rep,
+				Say:      a.cmd.say,
+				Settings: producer.CryptexSealSettings{
+					Recipe: it.recipe,
+					Phase:  "prepare",
+					Group:  a.group,
+				},
+			})
+			if err != nil {
+				return err
+			}
+			if plan, ok := res.Output.(*producer.CryptexPreparePlan); ok && plan != nil {
+				if stock, serr := a.schema3Stock(delta.PartSystem); serr == nil && stock != nil && a.deltas != nil {
+					a.deltas.AttachStock(stock)
+				}
+				if err := diskimg.ApplyCryptexPreparePlan(ctx, prepStage, sysMount, preMount, hookEnv["PBU"], dmg.Engine{}, nil, plan, res.Delta, a.deltas, it.recipe); err != nil {
+					return err
+				}
+				return a.writeDeltas()
+			}
+			if res.Output != nil {
+				return fmt.Errorf("cryptex.seal(prepare): unexpected output %T", res.Output)
+			}
+			doSeal = false
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
+
+	if !doSeal {
+		return nil
+	}
+
+	stageBase := a.work
+	if stageBase == "" {
+		stageBase = os.TempDir()
+	}
+	sealStage, err := os.MkdirTemp(stageBase, "stage-cryptex-seal-*")
+	if err != nil {
+		return err
+	}
+	if err := os.Chmod(sealStage, 0o700); err != nil {
+		_ = os.RemoveAll(sealStage)
+		return err
+	}
+	defer os.RemoveAll(sealStage)
+	if unsafe, err := detect.OthersCanChange(ctx, engine.System{}, sealStage, 0); err != nil {
+		return err
+	} else if unsafe != "" {
+		return fmt.Errorf("cache workspace is not private: %s", unsafe)
+	}
+
+	views := map[string]artifact.View{}
+	var closers []func() error
+	defer func() {
+		for _, fn := range closers {
+			_ = fn()
+		}
+	}()
+	addRO := func(name, dir string) error {
+		v, err := diskimg.OpenReadOnlyView(name, dir)
+		if err != nil {
+			return fmt.Errorf("cryptex.seal: open view %q: %w", name, err)
+		}
+		views[name] = v
+		closers = append(closers, v.Close)
+		return nil
+	}
+	if err := addRO("system", sysMount); err != nil {
+		return err
+	}
+	if err := addRO("recipe", userspaceDir); err != nil {
+		return err
+	}
+	if err := addRO("data", dataMount); err != nil {
+		return err
+	}
+	for _, kv := range [][2]string{
+		{"cache", cacheRecipeDir},
+		{"families", a.config.CacheFamily},
+		{"driverkit", hookEnv["TAHOE_DRIVERKIT_ARTIFACT"]},
+	} {
+		if kv[1] != "" {
+			if err := addRO(kv[0], kv[1]); err != nil {
+				return err
+			}
+		}
+	}
+
+	cs := producer.CryptexSealSettings{
+		Recipe:      it.recipe,
+		Phase:       "apply",
+		Group:       a.group,
+		TargetModel: targetModel,
+		TargetData:  targetData,
+	}
+	if a.build != nil && a.build.BaseCacheDir != "" && a.target != nil && a.target.Kind() == "image" && cacheRecipeDir != "" {
+		if dig, derr := a.cryptexKitInputsDigest(userspaceDir, cacheRecipeDir, hookEnv["TAHOE_DRIVERKIT_ARTIFACT"]); derr == nil && dig != "" {
+			cs.SealedCacheDir = filepath.Join(a.build.BaseCacheDir, "cryptex-v1")
+			cs.KitInputsDigest = dig
+		}
+	}
+	res, err := producer.Default().Run(ctx, producer.OpCryptexSeal, producer.Request{
+		Views:    views,
+		StageDir: sealStage,
+		Report:   rep,
+		Say:      a.cmd.say,
+		Settings: cs,
+	})
+	if err != nil {
+		return err
+	}
+	if plan, ok := res.Output.(*producer.CryptexSealPlan); ok && plan != nil {
+		if stock, serr := a.schema3Stock(delta.PartSystem); serr == nil && stock != nil && a.deltas != nil {
+			a.deltas.AttachStock(stock)
+		}
+		if err := diskimg.ApplyCryptexSealPlan(ctx, rep, sealStage, sysMount, preMount, hookEnv["PBU"], dataMount, hookEnv["DATU"], dmg.Engine{}, nil, plan, res.Delta, a.deltas, it.recipe); err != nil {
+			return err
+		}
+		return a.writeDeltas()
+	}
+	if res.Output != nil {
+		return fmt.Errorf("cryptex.seal(apply): unexpected output %T", res.Output)
+	}
+	return nil
 }
 
 // withPristine attaches the build's pristine System (filesystem.dmg), preferring the recipe's own staged

@@ -74,13 +74,11 @@ const (
 	EFIHFSPlus     = "ocbinarydata_hfsplus"
 )
 
-// CryptexSealSettings holds typed settings for pure OpCryptexSeal (zero mutable roots or callbacks).
+// CryptexSealSettings holds typed settings for pure OpCryptexSeal (zero mutable roots, disk devices, or callbacks).
 type CryptexSealSettings struct {
 	Recipe          string // "golden-gate-userspace" or "golden-gate-shared-cache-install"
 	Phase           string // "prepare", "apply", or ""
 	Group           string // Preboot volume group UUID
-	PrebootDevice   string
-	DataDevice      string
 	TargetModel     string
 	TargetData      []byte
 	SealedCacheDir  string
@@ -93,6 +91,17 @@ type CryptexSealSettings struct {
 type CryptexPreparePlan struct {
 	Group                 string
 	PrebootVersionTargets []string
+}
+
+// CryptexSealPlan is emitted by pure OpCryptexSeal in seal/apply mode.
+// All outputs (sealed OS/App images, System records, Data manifests) are staged strictly inside
+// private StageDir; disk/image exclusively mutates mounted Preboot, System, and Data volumes.
+type CryptexSealPlan struct {
+	Group         string   // Preboot volume group UUID
+	OSImageStage  string   // StageDir-relative path to sealed OS cryptex image ("preboot/os.dmg")
+	AppImageStage string   // StageDir-relative path to sealed App cryptex image ("preboot/app.dmg")
+	DataWrites    []string // Data-relative paths staged under StageDir/data/<rel>
+	RetirePaths   []string // System-relative provider files retired into the rebuilt cache (also in Delta as VerbRemoved)
 }
 
 // HardwareApplySettings holds typed inputs for pure OpHardwareApply.

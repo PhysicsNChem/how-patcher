@@ -12,6 +12,8 @@ package producer
 import (
 	"context"
 	"fmt"
+	"path/filepath"
+	"strings"
 
 	"github.com/lythka/hao/core/artifact"
 	"github.com/lythka/hao/core/delta"
@@ -105,11 +107,45 @@ func (p *FuncProducer) Run(ctx context.Context, req Request) (Result, error) {
 		if req.Exec != nil {
 			return Result{}, fmt.Errorf("pure producer %q forbids unrestricted Exec callback", p.spec.Name)
 		}
+		if err := validatePureIsolation(p.spec.Name, req.Views, req.StageDir); err != nil {
+			return Result{}, err
+		}
 	}
 	if req.Operation == "" {
 		req.Operation = p.spec.Name
 	}
 	return p.fn(ctx, req)
+}
+
+func validatePureIsolation(name string, views map[string]artifact.View, stageDir string) error {
+	var stageAbs string
+	if stageDir != "" {
+		var err error
+		stageAbs, err = filepath.Abs(stageDir)
+		if err != nil {
+			return fmt.Errorf("pure producer %q: resolve StageDir %q: %w", name, stageDir, err)
+		}
+		stageAbs = filepath.Clean(stageAbs)
+	}
+	for k, v := range views {
+		if v == nil {
+			return fmt.Errorf("pure producer %q: nil input view %q", name, k)
+		}
+		if stageAbs == "" || v.Root() == nil {
+			continue
+		}
+		viewAbs, err := filepath.Abs(v.Root().Name())
+		if err != nil {
+			continue
+		}
+		viewAbs = filepath.Clean(viewAbs)
+		if stageAbs == viewAbs ||
+			strings.HasPrefix(stageAbs, viewAbs+string(filepath.Separator)) ||
+			strings.HasPrefix(viewAbs, stageAbs+string(filepath.Separator)) {
+			return fmt.Errorf("pure producer %q: StageDir %q overlaps read-only view %q (%q)", name, stageAbs, k, viewAbs)
+		}
+	}
+	return nil
 }
 
 // HelperRequest is the Settings payload expected by a HelperProducer.

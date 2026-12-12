@@ -15,38 +15,31 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/lythka/hao/producers/cryptex/rebuild/client"
-	"github.com/lythka/hao/producers/cryptex/seal/cachefix"
+	coreartifact "github.com/lythka/hao/core/artifact"
+	"github.com/lythka/hao/core/delta"
 	"github.com/lythka/hao/core/producer"
 	"github.com/lythka/hao/core/pyjson"
 	"github.com/lythka/hao/core/work"
 	"github.com/lythka/hao/core/worker"
+	"github.com/lythka/hao/producers/cryptex/rebuild/client"
+	"github.com/lythka/hao/producers/cryptex/seal/cachefix"
 )
 
-// Step builds the OS and App cryptexes once and puts them on Preboot. The OS cryptex is Golden Gate's SystemOS,
-// RosettaOS's Intel-only files, Tahoe's x86_64 DriverKit cache, hao's launchers and the x86_64 shared cache: RosettaOS's
-// family with the cache repairs, or, with the cache recipe, the family rebuilt from that repaired one and the target's
-// own System files, whose provider files then leave the System.
-//
-// Prepare is golden-gate-userspace's turn; Apply is the cache recipe's turn, which comes after every recipe whose files
-// the rebuild reads, or directly follows Prepare for a set without the cache recipe. The recipes' own install.py,
-// cryptex.py, rebuild.py and fold.py stay the reference for what is in the image and for every refusal.
+// Step builds the OS and App cryptexes into a private staging directory from read-only views.
+// Disk/image exclusively owns placing images onto Preboot, copying SystemVersion.plist,
+// writing records onto System/Data, and retiring folded provider files from System.
 type Step struct {
 	Tools
-	System        string   // the mounted System volume
-	Preboot       string   // the mounted Preboot volume
-	PrebootRoot   *os.Root // the same, entered
-	PrebootDevice string
-	Data          string // the mounted Data volume: the step's workspace is there
-	DataDevice    string
-	Group         string // the volume group's folder on Preboot
-	Recipe        string // golden-gate-userspace's staged folder
-	Cache         string // golden-gate-shared-cache-install's staged folder; empty for RosettaOS's repaired cache
-	Families      string // a developer build's store of built families; empty for none
-	DriverKit       string // the Tahoe DriverKit donor folder
+	System          string // read-only System view
+	DataView        string // optional read-only Data view (read by cache-rebuild worker only; never written)
+	Group           string // Preboot volume group UUID
+	Recipe          string // golden-gate-userspace's staged folder (read-only)
+	Cache           string // golden-gate-shared-cache-install's staged folder (read-only); empty for RosettaOS's repaired cache
+	Families        string // optional developer store of built families; empty for none
+	DriverKit       string // Tahoe DriverKit donor folder (read-only)
 	Target          cachefix.Target
-	Temp            string // where the mount points are made; empty for the system's
-	Threads         int    // worker threads for native cache rebuild; 0 chooses automatically
+	Temp            string            // where temporary mount points are made; empty for the system's
+	Threads         int               // worker threads for native cache rebuild; 0 chooses automatically
 	SealedCacheDir  string            // optional content-addressed cache of verified, sealed OS + App cryptex images
 	KitInputsDigest string            // optional digest of kit-files.jsonl cryptex/cache/driverkit entries
 	ProducerStamps  map[string]string // build-time stamps of contributing Go producers (required for cache reuse)
@@ -54,8 +47,6 @@ type Step struct {
 	now     func() time.Time
 	euid    func() int
 	machine string
-	// CheckPrivate says in words who else could change a folder; empty when nobody can.
-	CheckPrivate func(ctx context.Context, path string) (string, error)
 	free    func(path string) (int64, error)
 	// repairs stands in for repair in a test that has no cache family to repair
 	repairs func(ctx context.Context, dyld, arm64e string, counts *pyjson.Object) error
@@ -86,13 +77,9 @@ const (
 	coreWiFi     = "System/Library/PrivateFrameworks/CoreWiFi.framework/Versions/A/CoreWiFiTahoe.dylib"
 	versionPlist = "System/Library/CoreServices/SystemVersion.plist"
 	recordPath   = "System/Library/CoreServices/golden-gate-userspace.json"
-	osWorkName   = ".golden-gate-os.dmg"
-	appWorkName  = ".golden-gate-app.dmg"
+	manifestRel  = "private/var/db/hao/manifests/shared-cache-family.json"
 	startAgain   = "Read the build's log for the tool that failed, then build again: the step starts from the beginning."
 )
-
-// scratch is what the step makes in its workspace; the rebuild's log is kept beside it.
-var scratch = []string{"os", "family", "producer", "build", "scratch", "catalog.bin", "result.json"}
 
 // views are the images and folders a step has mounted or made, undone in reverse.
 type views struct {
@@ -169,18 +156,6 @@ func stopped(err error, left, do string) error {
 	return &work.Stop{What: "the OS and App cryptexes were not installed", Why: err.Error(), Left: left, Err: err, Do: []string{do}}
 }
 
-// current is Preboot's folder of cryptex images for the volume group.
-func (s *Step) current() (string, error) {
-	if s.Group == "" || strings.Contains(s.Group, "/") || s.Group == "." || s.Group == ".." {
-		return "", halt(5, "invalid target volume group")
-	}
-	current := filepath.Join(s.Preboot, s.Group, "cryptex1/current")
-	if st, err := os.Stat(current); err != nil || !st.IsDir() {
-		return "", fmt.Errorf("%s: Preboot has no cryptex folder for this volume group", current)
-	}
-	return current, nil
-}
-
 // PrepareToStage runs the pure Prepare phase against read-only System, Rosetta, and Recipe roots,
 // staging golden-gate-userspace.json strictly into stageDir and returning the Preboot
 // SystemVersion.plist targets for disk/image to copy.
@@ -237,87 +212,6 @@ func PrepareToStage(ctx context.Context, sysDir, rosettaDir, recipeDir, group, s
 	}, nil
 }
 
-// Prepare is what the step does at golden-gate-userspace's own turn, on the System as it is then: the check that the
-// System overrides only the cache libraries the Swift metadata edits were made for, the copies of SystemVersion.plist
-// on Preboot, and the step's record without the cryptex, which Apply completes.
-func (s *Step) Prepare(ctx context.Context) (err error) {
-	left := "Nothing on the target was changed."
-	defer func() { err = stopped(err, left, startAgain) }()
-	if _, err := s.current(); err != nil {
-		return err
-	}
-	metadata, err := readObject(filepath.Join(s.Recipe, "inputs/golden_gate_userspace/userspace.json"))
-	if err != nil {
-		return err
-	}
-	data, err := loadPrespecialization(s.Recipe)
-	if err != nil {
-		return err
-	}
-	var v views
-	defer func() { err = errors.Join(err, v.close()) }()
-	mounts, err := s.mountFolder(&v)
-	if err != nil {
-		return err
-	}
-	rosetta, err := s.view(ctx, &v, filepath.Join(s.Recipe, "inputs/golden_gate_userspace/rosetta.dmg"), mounts, "rosetta", false)
-	if err != nil {
-		return err
-	}
-	// copies keep owners only with ownership on; an earlier step or the builder's history is not relied on
-	if err := s.enableOwnership(ctx, s.PrebootDevice); err != nil {
-		return err
-	}
-	corewifi := "not installed: the overlays installed no CoreWiFiTahoe.dylib (27.x cached CoreWiFi kept)"
-	if regular(filepath.Join(s.System, coreWiFi)) {
-		corewifi = "Tahoe CoreWiFi (native donor) as CoreWiFiTahoe.dylib, under the compat library"
-	}
-	// The cache edits keep Swift prespecialized metadata on only for the overridden images they were made for.
-	gate, err := cachefix.GatePrespecialization(s.System, filepath.Join(rosetta, dyldDir), &data)
-	if err != nil {
-		var refused *cachefix.Refused
-		if errors.As(err, &refused) {
-			return &work.Stop{What: "the System overrides shared-cache libraries the Swift metadata edits were not made for",
-				Why: refused.Text, Left: left, Err: err, Do: []string{"Make the edits again for this set of files, as the message says."}}
-		}
-		return err
-	}
-	blocked, err := pyjson.Decode(gate.Blocked)
-	if err != nil {
-		return fmt.Errorf("prespecialization data: blocked: %w", err)
-	}
-	left = "Preboot's cryptex images were not changed. The copies of SystemVersion.plist on Preboot or the step's record may be missing."
-	for _, rel := range []string{versionPlist, "boot/" + versionPlist, "cryptex1/current/SystemVersion.plist"} {
-		target := filepath.Join(s.Preboot, s.Group, rel)
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
-		}
-		if err := s.remove(ctx, target); err != nil {
-			return err
-		}
-		if _, err := s.apple()(ctx, "/usr/bin/ditto", filepath.Join(s.System, versionPlist), target); err != nil {
-			return err
-		}
-	}
-	metadata.Set("installation_order", "golden-first").
-		Set("disabled_jobs", pyjson.New().Set("com.apple.hybridsearchd", []any{"System/Library/LaunchAgents/com.apple.hybridsearchd.plist", "System/Library/xpc/launchd.plist"})).
-		Set("corewifi", corewifi).
-		Set("prespecialization", pyjson.New().Set("overridden", gate.Overridden).Set("descriptor_slots_dropped", gate.Dropped).
-			Set("blocked", blocked).Set("ignored_without_swift", gate.Without).Set("gone_null_slots", gate.Gone)).
-		Set("boot_metadata", "Tahoe Intel bootloader, collection layout and cryptex tickets retained").
-		Set("validation", "Built only; full Golden Gate boot and desktop untested")
-	return s.writeRecord(recordPath, metadata)
-}
-
-// writeRecord writes one of the step's records on the System.
-func (s *Step) writeRecord(rel string, record *pyjson.Object) error {
-	path := filepath.Join(s.System, rel)
-	if err := os.Mkdir(filepath.Dir(path), 0o755); err != nil && !errors.Is(err, os.ErrExist) {
-		return err
-	}
-	return writeNew(path, append(pyjson.Dumps(record, 2, false), '\n'), 0o644)
-}
-
 // family is the x86_64 cache family that goes into the image: where it is, its files, and for a rebuilt one the
 // sha256 each must have and what the fold needs of it.
 type family struct {
@@ -329,9 +223,49 @@ type family struct {
 	record  *pyjson.Object // the fold's record
 }
 
-// Apply builds both images and puts them in place. Until the new images are sealed and checked, the target has
-// nothing of this step but its workspace on Data, and a stop empties that.
-func (s *Step) Apply(ctx context.Context, rep *work.Report) (err error) {
+func stageFileBytes(stageDir, rel string, body []byte) (coreartifact.Artifact, string, error) {
+	dst := filepath.Join(stageDir, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return coreartifact.Artifact{}, "", err
+	}
+	if err := writeNew(dst, body, 0o644); err != nil {
+		return coreartifact.Artifact{}, "", err
+	}
+	sum := work.SHA256(body)
+	return coreartifact.Artifact{
+		Name:   rel,
+		Kind:   coreartifact.ArtifactBlob,
+		Scope:  coreartifact.ScopeFile,
+		Digest: coreartifact.Digest(sum),
+		Size:   int64(len(body)),
+		Path:   rel,
+	}, sum, nil
+}
+
+func hashStagedArtifact(ctx context.Context, stageDir, rel string) (coreartifact.Artifact, error) {
+	full := filepath.Join(stageDir, filepath.FromSlash(rel))
+	st, err := os.Stat(full)
+	if err != nil {
+		return coreartifact.Artifact{}, err
+	}
+	sum, err := work.HashFile(ctx, nil, full, nil)
+	if err != nil {
+		return coreartifact.Artifact{}, err
+	}
+	return coreartifact.Artifact{
+		Name:   rel,
+		Kind:   coreartifact.ArtifactBlob,
+		Scope:  coreartifact.ScopeFile,
+		Digest: coreartifact.Digest(sum),
+		Size:   st.Size(),
+		Path:   rel,
+	}, nil
+}
+
+// ApplyToStage builds both sealed cryptex images and all records/manifests strictly inside
+// private stageDir from read-only inputs. Mounted System, Preboot, and Data volumes are never
+// written by this producer; disk/image exclusively applies the returned plan and delta.
+func (s *Step) ApplyToStage(ctx context.Context, rep *work.Report, stageDir string) (plan *producer.CryptexSealPlan, sysDelta *delta.Delta, arts []coreartifact.Artifact, err error) {
 	left, do := "Nothing on the target was changed.", startAgain
 	defer func() { err = stopped(err, left, do) }()
 	if s.now == nil {
@@ -340,71 +274,45 @@ func (s *Step) Apply(ctx context.Context, rep *work.Report) (err error) {
 	if s.free == nil {
 		s.free = freeBytes
 	}
-	if s.CheckPrivate == nil {
-		return errors.New("cache workspace privacy check is not configured")
+	if s.Group == "" || strings.Contains(s.Group, "/") || s.Group == "." || s.Group == ".." {
+		return nil, nil, nil, halt(5, "invalid target volume group")
+	}
+	if stageDir == "" {
+		return nil, nil, nil, errors.New("cryptex/seal: private stageDir is required")
 	}
 	started := s.now()
-	current, err := s.current()
-	if err != nil {
-		return err
-	}
 	metadata, err := readObject(filepath.Join(s.System, recordPath))
 	if err != nil {
-		return fmt.Errorf("the record of this step's first part: %w", err)
+		return nil, nil, nil, fmt.Errorf("the record of this step's first part: %w", err)
 	}
 	var cache *rebuild
 	if s.Cache != "" {
 		if cache, err = s.readRebuild(); err != nil {
-			return err
+			return nil, nil, nil, err
 		}
 	}
-	run := s.apple()
-	for _, device := range []string{s.PrebootDevice, s.DataDevice} {
-		if err := s.enableOwnership(ctx, device); err != nil {
-			return err
-		}
-	}
-	workspace := filepath.Join(s.Data, "private/var/db/hao/cache-install", s.Group)
-	if unsafe, err := s.CheckPrivate(ctx, workspace); err != nil {
-		return err
-	} else if unsafe != "" {
-		return halt(5, "cache workspace is not private: %s", unsafe)
-	}
+
+	workspace := filepath.Join(stageDir, "_work")
 	if err := os.MkdirAll(workspace, 0o700); err != nil {
-		return err
+		return nil, nil, nil, err
 	}
-	// what an unfinished run left is discarded; the log of the failure before is kept
-	if _, err := os.Lstat(filepath.Join(workspace, "build.log")); err == nil {
-		if err := os.Rename(filepath.Join(workspace, "build.log"), filepath.Join(workspace, "previous-build.log")); err != nil {
-			return err
-		}
-	}
-	if err := discard(workspace, scratch...); err != nil {
-		return err
-	}
-	osWork, appWork := filepath.Join(current, osWorkName), filepath.Join(current, appWorkName)
-	unfinished := func() error {
-		end, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
-		defer cancel()
-		return errors.Join(s.remove(end, osWork), s.remove(end, appWork), discard(workspace, scratch...))
-	}
-	if err := unfinished(); err != nil {
-		return err
-	}
-	placed := false
 	defer func() {
-		if err != nil && !placed {
-			err = errors.Join(err, unfinished())
-		}
+		_ = os.RemoveAll(workspace)
 	}()
-	left = "The System and Preboot were not changed: Preboot holds the cryptex images it had, and what was begun was removed. The workspace on the target's Data volume keeps only the rebuild's log."
+
+	prebootStage := filepath.Join(stageDir, "preboot")
+	if err := os.MkdirAll(prebootStage, 0o755); err != nil {
+		return nil, nil, nil, err
+	}
+	osWork := filepath.Join(prebootStage, "os.dmg")
+	appWork := filepath.Join(prebootStage, "app.dmg")
 
 	// 1. Apple's images, read only
 	var v views
 	defer func() { err = errors.Join(err, v.close()) }()
 	mounts, err := s.mountFolder(&v)
 	if err != nil {
-		return err
+		return nil, nil, nil, err
 	}
 
 	var (
@@ -435,7 +343,7 @@ func (s *Step) Apply(ctx context.Context, rep *work.Report) (err error) {
 		var golden [3]string
 		for i, name := range []string{"os", "rosetta", "app"} {
 			if golden[i], err = s.view(ctx, &v, filepath.Join(payload, name+".dmg"), mounts, "golden-"+name, false); err != nil {
-				return err
+				return nil, nil, nil, err
 			}
 		}
 		goldenOS, rosetta, goldenApp := golden[0], golden[1], golden[2]
@@ -444,17 +352,15 @@ func (s *Step) Apply(ctx context.Context, rep *work.Report) (err error) {
 		counts = pyjson.New()
 		source := filepath.Join(workspace, "os")
 		if err := s.source(ctx, rep, goldenOS, rosetta, source, cache != nil, counts); err != nil {
-			return err
+			return nil, nil, nil, err
 		}
-		// without a rebuild the repaired files go into the image; the two lists beside them stay RosettaOS's own
 		f = &family{dir: filepath.Join(source, dyldDir)}
 		if f.names, err = cacheFiles(f.dir); err != nil {
-			return err
+			return nil, nil, nil, err
 		}
 		f.names = slices.DeleteFunc(f.names, func(name string) bool { return !repaired(name) })
 
-		// 3 & 4a. Rebuild the x86_64 cache family and build the App cryptex concurrently on real hosts
-		// (disjoint outputs: workspace/family vs .golden-gate-app.dmg; both read goldenApp read-only).
+		// 3 & 4a. Rebuild the x86_64 cache family and build the App cryptex concurrently on real hosts.
 		if cache != nil && s.rebuilds == nil {
 			g, gctx := errgroup.WithContext(ctx)
 			g.Go(func() error {
@@ -468,27 +374,26 @@ func (s *Step) Apply(ctx context.Context, rep *work.Report) (err error) {
 				return aerr
 			})
 			if err := g.Wait(); err != nil {
-				return err
+				return nil, nil, nil, err
 			}
 		} else {
 			if cache != nil {
 				if f, err = s.rebuild(ctx, rep, cache, source, goldenApp, workspace); err != nil {
-					return err
+					return nil, nil, nil, err
 				}
 			}
 			app, err = s.buildApp(ctx, rep, payload, goldenApp, appWork, mounts)
 			if err != nil {
-				return err
+				return nil, nil, nil, err
 			}
 		}
 		sums, err = s.buildOS(ctx, rep, osWork, goldenOS, rosetta, mounts, f, counts)
 		if err != nil {
-			return err
+			return nil, nil, nil, err
 		}
 		if cache != nil {
-			// the one check of the sealed image: the family is the release's, file by file, with its installed metadata
 			if manifest, err = s.sealedFamily(ctx, osWork, mounts, cache.text); err != nil {
-				return err
+				return nil, nil, nil, err
 			}
 		}
 		if sealedKey != "" {
@@ -497,14 +402,6 @@ func (s *Step) Apply(ctx context.Context, rep *work.Report) (err error) {
 	}
 	s.say("Combined cryptex: %s", pyjson.Dumps(counts, -1, false))
 
-	// 5. in place
-	if placed, err = install(ctx, s.PrebootRoot, s.Group, run); err != nil {
-		if placed {
-			left, do = "Preboot may hold the new OS image beside the App image or the clone of the earlier build: the images there are not one set.", fromTheStart
-		}
-		return err
-	}
-	left, do = "The new cryptex images are on Preboot. The step's records may be missing, and with a rebuilt cache some provider files may be gone from the System.", fromTheStart
 	counts.Set("rosetta_cache_alias", "Cryptexes/Rosetta/System/Library/dyld -> ../../../OS/System/Library/dyld").Set("app", app)
 	record := pyjson.New()
 	for _, k := range metadata.Keys() {
@@ -513,26 +410,94 @@ func (s *Step) Apply(ctx context.Context, rep *work.Report) (err error) {
 		}
 		record.Set(k, metadata.Get(k))
 	}
-	if err := s.writeRecord(recordPath, record); err != nil {
-		return err
+	recBody := append(pyjson.Dumps(record, 2, false), '\n')
+	recArt, recSum, err := stageFileBytes(stageDir, recordPath, recBody)
+	if err != nil {
+		return nil, nil, nil, err
 	}
+
+	osArt, err := hashStagedArtifact(ctx, stageDir, "preboot/os.dmg")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	appArt, err := hashStagedArtifact(ctx, stageDir, "preboot/app.dmg")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	arts = []coreartifact.Artifact{osArt, appArt, recArt}
+	sysDelta = &delta.Delta{
+		Part: delta.PartSystem,
+		Entries: []delta.Entry{{
+			Path:   recordPath,
+			Kind:   delta.KindFile,
+			SHA256: recSum,
+			Size:   int64(len(recBody)),
+			Mode:   "0644",
+			Reason: "golden-gate-userspace cryptex record",
+		}},
+	}
+	plan = &producer.CryptexSealPlan{
+		Group:         s.Group,
+		OSImageStage:  "preboot/os.dmg",
+		AppImageStage: "preboot/app.dmg",
+	}
+
 	if cache != nil {
-		f.record.Set("image_size", counts.Get("image_size")).Set("seal", counts.Get("seal"))
-		if err := s.retire(ctx, cache, f, manifest, started); err != nil {
-			return err
+		kept, leftOver := stillLoaded(s.System, f.images, cache.reviewed.notLoaded, f.rebuilt.roots)
+		if len(leftOver) > 0 {
+			return nil, nil, nil, refuse("%d cache image(s) still on disk, dyld would load them: %s", len(leftOver), pyStrings(leftOver))
 		}
+		if kept == nil {
+			kept = []string{}
+		}
+		f.record.Set("image_size", counts.Get("image_size")).
+			Set("seal", counts.Get("seal")).
+			Set("left_on_disk_not_loaded", kept).
+			Set("seconds", seconds(s.now().Sub(started)))
+		foldBody := append(pyjson.Dumps(f.record, 2, false), '\n')
+		foldArt, foldSum, err := stageFileBytes(stageDir, foldRecord, foldBody)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		arts = append(arts, foldArt)
+		sysDelta.Entries = append(sysDelta.Entries, delta.Entry{
+			Path:   foldRecord,
+			Kind:   delta.KindFile,
+			SHA256: foldSum,
+			Size:   int64(len(foldBody)),
+			Mode:   "0644",
+			Reason: "shared cache fold record",
+		})
+		for _, root := range f.rebuilt.roots {
+			plan.RetirePaths = append(plan.RetirePaths, root)
+			sysDelta.Entries = append(sysDelta.Entries, delta.Entry{
+				Path:   root,
+				Verb:   delta.VerbRemoved,
+				Reason: "provider folded into rebuilt x86_64 shared cache",
+			})
+		}
+		manStageRel := "data/" + manifestRel
+		manArt, _, err := stageFileBytes(stageDir, manStageRel, manifest)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		arts = append(arts, manArt)
+		plan.DataWrites = []string{manifestRel}
+
+		short := pyjson.New()
+		for _, k := range f.record.Keys() {
+			if k != "providers" {
+				short.Set(k, f.record.Get(k))
+			}
+		}
+		s.say("golden-gate-shared-cache: %s", pyjson.Dumps(short, -1, false))
 		if cache.store != nil && f.dir == filepath.Join(workspace, "family") {
 			cache.store.offer(ctx, rep, f.dir, sums)
 		}
 	}
-	if err := os.RemoveAll(workspace); err != nil {
-		return err
-	}
 	s.say("Installed userspace: %s", strings.TrimSpace(string(pyjson.Dumps(metadata.Get("build"), -1, false))))
-	return nil
+	return plan, sysDelta, arts, nil
 }
-
-const fromTheStart = "Make the install again from the start: this step cannot be taken up where it stopped."
 
 // source makes the folder SOURCE with what the rebuild reads as its OS view and nothing else: a private copy of
 // RosettaOS's x86_64 family with every cache repair, at its path, and, when PROGRAMS, the OS cryptex's programs that

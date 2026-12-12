@@ -52,50 +52,6 @@ func TestCacheManifestPython(t *testing.T) {
 	}
 }
 
-func TestInstallOnDirectory(t *testing.T) {
-	r, err := os.OpenRoot(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer r.Close()
-	const dir = "id/cryptex1/current"
-	if err = r.MkdirAll(dir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	for p, body := range map[string]string{".golden-gate-os.dmg": "new OS", ".golden-gate-app.dmg": "new app", "os.dmg": "old", "app.dmg": "old", "os.clone.dmg": "old"} {
-		if err = r.WriteFile(dir+"/"+p, []byte(body), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// These are plain text fixtures. Simulate the clone so the test needs no volume operation.
-	run := func(_ context.Context, cmd string, args ...string) ([]byte, error) {
-		switch cmd {
-		case "/usr/bin/chflags":
-			return nil, nil
-		case "/bin/cp":
-			b, e := os.ReadFile(args[1])
-			if e != nil {
-				return nil, e
-			}
-			return nil, os.WriteFile(args[2], b, 0600)
-		}
-		return nil, errors.New("unexpected command")
-	}
-	if _, err = install(context.Background(), r, "id", run); err != nil {
-		t.Fatal(err)
-	}
-	for p, body := range map[string]string{"os.dmg": "new OS", "os.clone.dmg": "new OS", "app.dmg": "new app"} {
-		b, err := r.ReadFile(dir + "/" + p)
-		if err != nil || string(b) != body {
-			t.Fatal(p, err)
-		}
-	}
-	link, err := r.Readlink("Cryptexes/Rosetta/System/Library/dyld")
-	if err != nil || link != "../../../OS/System/Library/dyld" {
-		t.Fatal(link, err)
-	}
-}
-
 func TestCopiedCryptexContents(t *testing.T) {
 	source, target := t.TempDir(), t.TempDir()
 	for _, p := range []string{"bin", ".Trashes"} {

@@ -9,7 +9,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/lythka/hao/core/plist"
@@ -184,44 +183,6 @@ func (s *Step) rebuild(ctx context.Context, rep *work.Report, c *rebuild, source
 		Set("generator_dirty", f.rebuilt.dirty).Set("providers", providers).Set("installed", nil).
 		Set("swift_references_x86_64", swiftRecord(count, totals)).Set("images", int64(len(f.images)))
 	return f, nil
-}
-
-// retire removes the provider files the new cache holds from the System, asks the gate, and writes the fold's
-// record and the list of the installed family. The new cryptex is in place: a stop here cannot be taken up again.
-func (s *Step) retire(ctx context.Context, c *rebuild, f *family, manifest []byte, started time.Time) error {
-	for _, root := range f.rebuilt.roots {
-		path := filepath.Join(s.System, root)
-		if err := syscall.Chflags(path, 0); err != nil {
-			return fmt.Errorf("%s: %w", path, err)
-		}
-		if err := os.Remove(path); err != nil {
-			return err
-		}
-		s.say("golden-gate-shared-cache: removed /%s", root)
-	}
-	kept, left := stillLoaded(s.System, f.images, c.reviewed.notLoaded, nil)
-	if len(left) > 0 {
-		return refuse("%d cache image(s) still on disk, dyld would load them: %s", len(left), pyStrings(left))
-	}
-	if kept == nil {
-		kept = []string{}
-	}
-	f.record.Set("left_on_disk_not_loaded", kept).Set("seconds", seconds(s.now().Sub(started)))
-	if err := s.writeRecord(foldRecord, f.record); err != nil {
-		return err
-	}
-	short := pyjson.New()
-	for _, k := range f.record.Keys() {
-		if k != "providers" {
-			short.Set(k, f.record.Get(k))
-		}
-	}
-	s.say("golden-gate-shared-cache: %s", pyjson.Dumps(short, -1, false))
-	manifests := filepath.Join(s.Data, "private/var/db/hao/manifests")
-	if err := os.MkdirAll(manifests, 0o755); err != nil {
-		return err
-	}
-	return writeNew(filepath.Join(manifests, "shared-cache-family.json"), manifest, 0o644)
 }
 
 // auditSources checks every file of the source inventory in the views: its size and sha256, or, where the inventory
@@ -414,7 +375,7 @@ func (s *Step) buildFamily(ctx context.Context, rep *work.Report, c *rebuild, os
 		return err
 	}
 	path, sum := func(role string) string { return filepath.Join(s.Cache, "inputs", c.spec.Rows[role]) }, c.digests
-	req := cacherebuild.NativeRequest{Operation: "rebuild", OS: resolvePath(osRoot), System: resolvePath(s.System), App: resolvePath(app), Data: resolvePath(s.Data),
+	req := cacherebuild.NativeRequest{Operation: "rebuild", OS: resolvePath(osRoot), System: resolvePath(s.System), App: resolvePath(app), Data: resolvePath(s.DataView),
 		Selection: selection, Build: c.spec.Build, Scratch: resolvePath(filepath.Join(workspace, "scratch")), Threads: s.rebuildThreads(),
 		SwiftCatalog: path("catalog"), SwiftCatalogSHA256: sum["catalog"],
 		Generator: path("generator"), GeneratorSHA256: sum["generator"],
