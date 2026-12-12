@@ -22,7 +22,7 @@ func TestRealKitMakeAndRender(t *testing.T) {
 	if top == "" {
 		t.Skip("set HAO_REAL_KIT_TOP to verify full kit.Make + assemble.ReadKit + CheckKit")
 	}
-	assemblies := []string{"mbp92-26B131", "generic-26B131"}
+	assemblies := []string{"mbp92-26B131", "generic-26B131", "dev-mbp92-26B131-beta-v0.0.1"}
 	if single := os.Getenv("HAO_REAL_KIT_ASSEMBLY"); single != "" {
 		assemblies = []string{single}
 	}
@@ -103,9 +103,13 @@ func verifyRealKit(t *testing.T, top, asmName string) {
 	if cfg.Schema3.RepoRoot == "" {
 		t.Errorf("missing staged schema3 repo_root")
 	}
-	aplan, err := (&assemble.Build{Config: cfg, Runner: assemble.System{}, CheckKit: assemble.Unchecked("proof"), VolGroup: "/bin/true"}).Plan()
+	b := &assemble.Build{Config: cfg, Runner: assemble.System{}, CheckKit: assemble.Unchecked("proof"), VolGroup: "/bin/true"}
+	aplan, err := b.Plan()
 	if err != nil {
 		t.Fatalf("assemble.Build.Plan: %v", err)
+	}
+	if err := b.Preflight(t.Context()); err != nil {
+		t.Fatalf("assemble.Build.Preflight: %v", err)
 	}
 	for _, s := range aplan.Steps {
 		t.Logf("assemble step: [%s] %s (%s)", s.Layer, s.ID, s.Name)

@@ -501,13 +501,32 @@ func (a *assembler) layers(ctx context.Context, start int) error {
 	return nil
 }
 
-// preflight checks host prerequisites (Rosetta for x86_64 tools on arm64, APFS cryptex helpers) and staged
-// shared-cache inputs against the release's verified inventory BEFORE layout erases anything or copies macOS 27's System.
+// Preflight validates the build plan, host prerequisites, AOT worker/generator, cryptex tools,
+// and every scheduled schema3 patch source without creating or writing any disk image.
+func (b *Build) Preflight(ctx context.Context) error {
+	a, _, err := b.prepare()
+	if err != nil {
+		return err
+	}
+	a.cmd = &commands{runner: b.Runner, now: b.now, say: func(string) {}}
+	return a.preflight(ctx)
+}
+
+// preflight checks schema3 patch sources, host prerequisites (Rosetta for x86_64 tools on arm64, APFS cryptex
+// helpers), staged tools and shared-cache inputs BEFORE layout erases anything or copies macOS 27's System.
 func (a *assembler) preflight(ctx context.Context) error {
+	var checked []string
+	if ok, err := a.preflightSchema3(ctx); err != nil {
+		return err
+	} else if ok {
+		checked = append(checked, "schema3-sources")
+	}
 	if a.config.kitDir == "" {
+		if len(checked) > 0 {
+			a.cmd.say("preflight: ok (" + strings.Join(checked, ", ") + ")")
+		}
 		return nil
 	}
-	var checked []string
 	needsRosetta := false
 	needsCryptex := false
 	for _, h := range a.config.Hooks {

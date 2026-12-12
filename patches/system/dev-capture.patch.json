@@ -48,6 +48,14 @@
     "hao_capture_inventory",
     "hao_capture_plist"
   ],
+  "mkdir": [
+    {
+      "path": "private/var/db/hao-capture",
+      "mode": "0755",
+      "owner": "root:wheel",
+      "reason": "Data volume; where the recorder writes, and the capture job's StandardErrorPath folder (launchd would make it 744): root:wheel 0755"
+    }
+  ],
   "install": [
     {
       "to": "Library/Preferences/Logging/Subsystems/com.hao.plist",
@@ -58,16 +66,6 @@
         "note": "Data volume; the com.hao subsystem's messages persist at Info; root:wheel 0644"
       },
       "mode": "0644",
-      "owner": "root:wheel"
-    },
-    {
-      "to": "private/var/db/hao-capture",
-      "from": "generated:dev-capture/private/var/db/hao-capture",
-      "origin": {
-        "kind": "hao",
-        "note": "Data volume; where the recorder writes, and the capture job's StandardErrorPath folder (launchd would make it 744): root:wheel 0755"
-      },
-      "mode": "0755",
       "owner": "root:wheel"
     },
     {

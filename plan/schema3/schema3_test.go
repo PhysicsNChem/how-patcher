@@ -905,3 +905,37 @@ func TestEvaluateTestsUnpackedByPatch(t *testing.T) {
 		t.Fatalf("expected non-matching UnpackedByPatch prefix to still fail")
 	}
 }
+
+func TestCatalogDirectPatchesNoUnbackedGeneratedAndFilesExist(t *testing.T) {
+	repoRoot := filepath.Join("..", "..")
+	patches, err := schema3.Discover(filepath.Join(repoRoot, "patches"))
+	if err != nil {
+		t.Fatalf("Discover: %v", err)
+	}
+	if len(patches) == 0 {
+		t.Fatalf("no schema3 patches discovered")
+	}
+	for _, p := range patches {
+		for _, ins := range p.Install {
+			if len(p.Late) == 0 && strings.HasPrefix(ins.From, "generated:") {
+				t.Errorf("patch %s has no late ops but installs unbacked generated source %q (to %q); use mkdir or a file:/artifact: source", p.ID, ins.From, ins.To)
+			}
+			if rel, ok := strings.CutPrefix(ins.From, "file:"); ok {
+				full := filepath.Join(repoRoot, filepath.FromSlash(rel))
+				st, err := os.Stat(full)
+				if err != nil || st.IsDir() {
+					t.Errorf("patch %s install %q references missing/dir file source %q (%v)", p.ID, ins.To, ins.From, err)
+				}
+			}
+		}
+		for _, ed := range p.Edit {
+			if rel, ok := strings.CutPrefix(ed.InputFrom, "file:"); ok {
+				full := filepath.Join(repoRoot, filepath.FromSlash(rel))
+				st, err := os.Stat(full)
+				if err != nil || st.IsDir() {
+					t.Errorf("patch %s edit %q input_from references missing/dir file source %q (%v)", p.ID, ed.Path, ed.InputFrom, err)
+				}
+			}
+		}
+	}
+}

@@ -12,11 +12,11 @@ when it is stale. `patches.py manifest --record RUN` adds a build, `--laptop NAM
 | Patch | Digest | Status | Stage | Installable | Sets | Rows (sha256, artifact, source commit) |
 |---|---|---|---|---|---|---|
 | darwin27-kernel | a09d1c40c664 | product | oclp-hook | yes | beta-v0.0.1, blank, dev-beta-v0.0.1, dev-generic, dev-golden-bootstrap, dev-ssh-alpha-v0.1.0, generic, golden-gate-26B131 | darwin27_kernel 3c931751 kernel; tahoe_kmutil 8117f099 kmutil; tahoe_kc_builder a8653d9b libKernelCollectionBuilder.dylib |
-| dev-access | 3c969522f924 | dev | post | yes | dev-beta-v0.0.1, dev-generic, dev-ssh-alpha-v0.1.0 | test_host_key 474bf917 ssh_host_ed25519_key; test_authorized_key 8522212b mbp92_test.pub; screensharing_users 285943c0 screensharing-users |
-| dev-capture | 9199c72663a3 | dev | post | yes | - | hao_capture_job 514c46e1 hao-capture; hao_capture_inventory 786b5c50 inventory.sh; hao_capture_plist 1fa1d9e3 local.hao.capture.plist |
+| dev-access | 265c4f429281 | dev | post | yes | dev-beta-v0.0.1, dev-generic, dev-ssh-alpha-v0.1.0 | test_host_key 474bf917 ssh_host_ed25519_key; test_authorized_key 8522212b mbp92_test.pub; screensharing_users 285943c0 screensharing-users |
+| dev-capture | bb22f1c8b691 | dev | post | yes | - | hao_capture_job 514c46e1 hao-capture; hao_capture_inventory 786b5c50 inventory.sh; hao_capture_plist 1fa1d9e3 local.hao.capture.plist |
 | dev-diagnostics | d4204c238748 | dev | post | yes | - | - |
 | dev-keepawake | 933d65268265 | dev | post | yes | - | - |
-| dev-session | 692e173a4092 | dev | post | yes | - | dev_session_config 8786bcbc session.conf |
+| dev-session | d6e8bd74ca6b | dev | post | yes | - | dev_session_config 8786bcbc session.conf |
 | generic-skip-hello | 52e63b8be257 | experiment | post | yes | dev-generic, generic | - |
 | golden-gate-appstore-slices | fc4f0fd330e2 | dev | post | yes | - | appstore_slice_guard f61a65ee appstore-slices-20261114-5b3f353e7405 (hao-patcher 1ee6d4a8) |
 | golden-gate-av1-encoder-x86 | e89bff4a435e | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | - |
@@ -85,17 +85,15 @@ when it is stale. `patches.py manifest --record RUN` adds a build, `--laptop NAM
   - `System/Library/KernelCollections/BootKernelExtensions.kc.elides`: from hao (Boot collection member list)
   - `Preboot/GROUP/boot/System/Library/KernelCollections/BootKernelExtensions.kc`: from hao (Preboot copy of the BootKC)
   - `Preboot/GROUP/boot/System/Library/KernelCollections/BootKernelExtensions.kc.elides`: from hao (Preboot copy of the member list)
-- **dev-access** 3c969522f924
-  - `private/var/root/.testssh`: from hao
+- **dev-access** 265c4f429281
   - `private/var/root/.testssh/ssh_host_ed25519_key`: from hao (row test_host_key)
   - `private/var/root/.testssh/authorized_keys`: from hao (row test_authorized_key)
   - `private/var/root/.testssh/sshd_config`: from hao (patches/system/files/dev-access/sshd_config)
   - `Library/LaunchDaemons/local.testssh.plist`: from hao (patches/system/files/dev-access/local.testssh.plist)
   - `private/var/root/.testssh/screensharing-users`: from hao (row screensharing_users)
   - `Library/LaunchDaemons/dev.hao.screensharing.plist`: from hao (patches/system/files/dev-access/dev.hao.screensharing.plist)
-- **dev-capture** 9199c72663a3
+- **dev-capture** bb22f1c8b691
   - `Library/Preferences/Logging/Subsystems/com.hao.plist`: from hao (patches/system/files/dev-capture/com.hao.plist)
-  - `private/var/db/hao-capture`: from hao
   - `usr/local/libexec/hao-capture/hao-capture`: from hao (row hao_capture_job)
   - `usr/local/libexec/hao-capture/inventory.sh`: from hao (row hao_capture_inventory)
   - `Library/LaunchDaemons/local.hao.capture.plist`: from hao (row hao_capture_plist)
@@ -105,8 +103,7 @@ when it is stale. `patches.py manifest --record RUN` adds a build, `--laptop NAM
 - **dev-keepawake** 933d65268265
   - `Library/LaunchDaemons/dev.hao.keepawake.plist`: from hao (patches/system/files/dev-keepawake/dev.hao.keepawake.plist)
   - `Library/LaunchDaemons/dev.hao.power.plist`: from hao (patches/system/files/dev-keepawake/dev.hao.power.plist)
-- **dev-session** 692e173a4092
-  - `private/var/db/hao-dev`: from hao
+- **dev-session** d6e8bd74ca6b
   - `usr/local/libexec/dev-session`: from hao (patches/system/files/dev-session/dev-session.zsh)
   - `Library/LaunchDaemons/dev.hao.session.plist`: from hao (patches/system/files/dev-session/dev.hao.session.plist)
   - `private/var/db/hao-dev/session.conf`: from hao (row dev_session_config)

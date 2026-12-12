@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/lythka/hao/core/delta"
 	"github.com/lythka/hao/core/producer"
@@ -372,4 +373,145 @@ func (a *assembler) verifyStageCheckpoint(ctx context.Context, volKey string, pa
 	a.cmd.say(fmt.Sprintf("delta checkpoint %s: ok (%d added, %d modified, %d replaced, %d removed, 0 unexplained)",
 		part, rep.Declared.Added, rep.Declared.Modified, rep.Declared.Replaced, rep.Declared.Removed))
 	return nil
+}
+
+// preflightSchema3 validates every scheduled schema3 patch and verifies that all static
+// install/edit/entitlement source references resolve against the staged kit BEFORE the build
+// creates or writes any disk image. Collects all failures in a single pass.
+func (a *assembler) preflightSchema3(ctx context.Context) (bool, error) {
+	if len(a.schema3ByID) == 0 {
+		return false, nil
+	}
+	src := a.schema3Source()
+	checkSource := func(s schema3.SourceResolver, from, to string) error {
+		if strings.HasPrefix(from, "apple:") {
+			// Pristine macOS 27 System DMG is mounted on demand during assembly.
+			return nil
+		}
+		if sc, ok := s.(schema3.SourceChecker); ok {
+			return sc.CheckFor(from, to)
+		}
+		if tr, ok := s.(schema3.TargetSourceResolver); ok {
+			_, err := tr.ResolveFor(from, to)
+			return err
+		}
+		_, err := s.Resolve(from)
+		return err
+	}
+	hasProducer := func(op string) bool {
+		return schema3.DefaultLateOpRegistered(producer.Default(), op)
+	}
+
+	var problems []string
+	checkPatchSources := func(label string, p *schema3.Patch, s schema3.SourceResolver, checkTests bool) {
+		if err := p.Validate(); err != nil {
+			problems = append(problems, fmt.Sprintf("%s: validate: %v", label, err))
+			return
+		}
+		if checkTests && len(p.Tests) > 0 {
+			if err := schema3.EvaluateTests(ctx, p, schema3.TestContext{HasProducer: hasProducer}); err != nil {
+				problems = append(problems, fmt.Sprintf("%s: applicability: %v", label, err))
+			}
+		}
+		for _, ins := range p.Install {
+			if ins.Unpack && strings.Contains(ins.From, ".cpio!") {
+				ar, ok := s.(schema3.ArchiveSourceResolver)
+				if !ok {
+					problems = append(problems, fmt.Sprintf("%s: unpack %s: source resolver does not support archives", label, ins.To))
+					continue
+				}
+				archPath, _, found := ar.ArchivePath(ins.From)
+				if !found {
+					problems = append(problems, fmt.Sprintf("%s: unpack %s: archive %q could not be resolved", label, ins.To, ins.From))
+					continue
+				}
+				if _, err := os.Stat(archPath); err != nil {
+					problems = append(problems, fmt.Sprintf("%s: unpack %s: %v", label, ins.To, err))
+				}
+				continue
+			}
+			if err := checkSource(s, ins.From, ins.To); err != nil {
+				problems = append(problems, fmt.Sprintf("%s: install %s: %v", label, ins.To, err))
+			}
+		}
+		for _, ed := range p.Edit {
+			if ed.InputFrom != "" {
+				if err := checkSource(s, ed.InputFrom, ed.Path); err != nil {
+					problems = append(problems, fmt.Sprintf("%s: edit %s input_from: %v", label, ed.Path, err))
+				}
+			}
+			if ed.Sign != nil && len(ed.Sign.EntitlementsFrom) > 0 {
+				kind := ed.Sign.EntitlementsFrom["kind"]
+				refPath := ed.Sign.EntitlementsFrom["path"]
+				if kind != "" && refPath != "" {
+					if err := checkSource(s, kind+":"+refPath, ed.Path); err != nil {
+						problems = append(problems, fmt.Sprintf("%s: edit %s entitlements_from: %v", label, ed.Path, err))
+					}
+				}
+			}
+		}
+	}
+
+	checkedAny := false
+	for _, layer := range []string{"recipes", "cache-build", "cache-install", "posts"} {
+		for _, it := range a.items[layer] {
+			p := a.schema3Patch(it.recipe)
+			if p == nil {
+				continue
+			}
+			switch it.kind {
+			case "schema3":
+				checkedAny = true
+				checkPatchSources(p.ID, p, src, true)
+			case "schema3-late", "recipe":
+				checkedAny = true
+				if err := p.Validate(); err != nil {
+					problems = append(problems, fmt.Sprintf("%s: validate: %v", p.ID, err))
+					continue
+				}
+				if len(p.Tests) > 0 {
+					if err := schema3.EvaluateTests(ctx, p, schema3.TestContext{HasProducer: hasProducer}); err != nil {
+						problems = append(problems, fmt.Sprintf("%s: applicability: %v", p.ID, err))
+					}
+				}
+				// Patches with OpCryptexSeal + direct files run applyUserspaceFiles before sealing.
+				if a.patchHasLateOp(it.recipe, schema3.LateCryptexRebuild) {
+					inputsDir := filepath.Join(hookDir(it), "inputs")
+					if _, err := os.Stat(inputsDir); err != nil && a.config.kitDir != "" {
+						kitInputs := filepath.Join(a.config.kitDir, "hooks", filepath.Base(hookDir(it)), "inputs")
+						if _, kerr := os.Stat(kitInputs); kerr == nil {
+							inputsDir = kitInputs
+						}
+					}
+					direct, artifacts := filterDirectUserspacePatch(p, inputsDir)
+					if len(direct.Install) > 0 || len(direct.Edit) > 0 || len(direct.Mkdir) > 0 || len(direct.Remove) > 0 {
+						for row := range artifacts {
+							if a.config.Schema3 != nil && a.config.Schema3.Artifacts[row] != "" {
+								artifacts[row] = a.config.Schema3.Artifacts[row]
+							}
+						}
+						donors := map[string]string{}
+						if a.config.Donors["native"] != "" {
+							donors["tahoe"] = filepath.Join(a.config.Donors["native"], "payload/system")
+						}
+						uSrc := &schema3.KitSource{
+							Artifacts: artifacts,
+							Donors:    donors,
+						}
+						checkPatchSources(p.ID+" (direct)", &direct, uSrc, true)
+					}
+				}
+			}
+		}
+	}
+
+	if len(problems) > 0 {
+		return false, &work.Stop{
+			What: "build preflight failed before touching the disk",
+			Why:  strings.Join(problems, "; "),
+			Left: "nothing was erased or written",
+			Do:   []string{"Fix the reported patch or staged kit input, then run the build again."},
+		}
+	}
+	return checkedAny, nil
 }

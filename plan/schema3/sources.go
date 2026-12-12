@@ -25,6 +25,12 @@ type ArchiveSourceResolver interface {
 	ArchivePath(from string) (archivePath, member string, ok bool)
 }
 
+// SourceChecker optionally verifies that a schema: 3 "from" reference can be resolved
+// without reading entire file contents into memory (used by build preflight).
+type SourceChecker interface {
+	CheckFor(from, to string) error
+}
+
 // KitSource resolves schema: 3 "from" URIs against staged kit directories,
 // repository files, input artifact rows (including "archive.tar!member"),
 // donors, and generated outputs.
@@ -216,4 +222,110 @@ func readConfined(rootDir, rel string) ([]byte, error) {
 	}
 	defer r.Close()
 	return r.ReadFile(clean)
+}
+
+func statConfined(rootDir, rel string) error {
+	clean := strings.TrimLeft(filepath.ToSlash(rel), "/")
+	if err := CheckRelPath(clean); err != nil {
+		return err
+	}
+	r, err := os.OpenRoot(rootDir)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	st, err := r.Stat(clean)
+	if err != nil {
+		return err
+	}
+	if st.IsDir() {
+		return fmt.Errorf("%s is a directory, not a file", clean)
+	}
+	return nil
+}
+
+// CheckFor verifies that a schema: 3 "from" reference resolves cleanly against k without
+// reading full file contents into memory (for regular files). Tar archive members are verified
+// against the tar index; CPIO archives are checked for archive presence on disk.
+func (k *KitSource) CheckFor(from, to string) error {
+	scheme, rest, ok := strings.Cut(from, ":")
+	if !ok || rest == "" {
+		return fmt.Errorf("malformed source reference %q", from)
+	}
+	switch scheme {
+	case "file":
+		if k.RepoRoot == "" {
+			break
+		}
+		return statConfined(k.RepoRoot, rest)
+	case "artifact":
+		row, sub, hasSub := strings.Cut(rest, "/")
+		base, found := k.Artifacts[row]
+		if !found {
+			break
+		}
+		if !hasSub {
+			st, err := os.Stat(base)
+			if err != nil {
+				return err
+			}
+			if !st.IsDir() {
+				return nil
+			}
+			if to != "" {
+				cleanTo := strings.TrimLeft(filepath.ToSlash(to), "/")
+				for _, cand := range []string{cleanTo, "replace/" + cleanTo, "payload/" + cleanTo, path.Base(cleanTo)} {
+					if statConfined(base, cand) == nil {
+						return nil
+					}
+				}
+			}
+			return fmt.Errorf("artifact %s (%s) is a directory and has no entry for %q", row, base, to)
+		}
+		if archRel, member, hasBang := strings.Cut(sub, "!"); hasBang {
+			if strings.HasSuffix(archRel, ".cpio") {
+				return statConfined(base, archRel)
+			}
+			_, err := k.readTarMemberCached(base, row, archRel, member)
+			return err
+		}
+		return statConfined(base, sub)
+	case "donor", "tahoe", "oclp", "opencore", "apple":
+		key, sub, hasSub := strings.Cut(rest, "/")
+		if base, ok := k.Donors[key]; ok && hasSub {
+			if statConfined(base, sub) == nil {
+				return nil
+			}
+		}
+		if base, ok := k.Donors[scheme]; ok {
+			if statConfined(base, rest) == nil {
+				return nil
+			}
+			if scheme == "oclp" {
+				if entries, err := os.ReadDir(filepath.Join(base, "payload")); err == nil {
+					for _, e := range entries {
+						if !e.IsDir() {
+							continue
+						}
+						if statConfined(filepath.Join(base, "payload", e.Name()), rest) == nil {
+							return nil
+						}
+					}
+				}
+			}
+		}
+	case "generated":
+		key, sub, hasSub := strings.Cut(rest, "/")
+		if base, ok := k.Generated[key]; ok && hasSub {
+			return statConfined(base, sub)
+		}
+	}
+	if k.Fallback != nil {
+		if sc, ok := k.Fallback.(SourceChecker); ok {
+			return sc.CheckFor(from, to)
+		}
+		_, err := k.Fallback.Resolve(from)
+		return err
+	}
+	return fmt.Errorf("source %q could not be resolved", from)
 }

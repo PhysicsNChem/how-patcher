@@ -33,17 +33,15 @@
   "inputs": [
     "dev_session_config"
   ],
-  "install": [
+  "mkdir": [
     {
-      "to": "private/var/db/hao-dev",
-      "from": "generated:dev-session/private/var/db/hao-dev",
-      "origin": {
-        "kind": "hao",
-        "note": "Data volume; holds session.conf (the test account and GUI helper): root:wheel 0700"
-      },
+      "path": "private/var/db/hao-dev",
       "mode": "0700",
-      "owner": "root:wheel"
-    },
+      "owner": "root:wheel",
+      "reason": "Data volume; holds session.conf (the test account and GUI helper): root:wheel 0700"
+    }
+  ],
+  "install": [
     {
       "to": "usr/local/libexec/dev-session",
       "from": "file:patches/system/files/dev-session/dev-session.zsh",

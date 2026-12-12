@@ -43,17 +43,15 @@
     "test_authorized_key",
     "screensharing_users"
   ],
-  "install": [
+  "mkdir": [
     {
-      "to": "private/var/root/.testssh",
-      "from": "generated:dev-access/private/var/root/.testssh",
-      "origin": {
-        "kind": "hao",
-        "note": "Data volume; sshd's own folder for the test host key and the keys and names it allows: root:wheel 0700"
-      },
+      "path": "private/var/root/.testssh",
       "mode": "0700",
-      "owner": "root:wheel"
-    },
+      "owner": "root:wheel",
+      "reason": "Data volume; sshd's own folder for the test host key and the keys and names it allows: root:wheel 0700"
+    }
+  ],
+  "install": [
     {
       "to": "private/var/root/.testssh/ssh_host_ed25519_key",
       "from": "artifact:test_host_key",

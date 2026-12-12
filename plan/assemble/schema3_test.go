@@ -318,3 +318,75 @@ func TestFilterDirectUserspacePatchFiltersTests(t *testing.T) {
 		t.Fatalf("negative control FAILED: filtered userspace patch must still enforce direct bytes tests on TargetRoot")
 	}
 }
+
+func TestPreflightSchema3CatchesUnresolvableSourcesAndAOTDigest(t *testing.T) {
+	repoDir := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(repoDir, "good.plist"), []byte("ok"), 0o644))
+	artFile := filepath.Join(t.TempDir(), "key.pem")
+	must(t, os.WriteFile(artFile, []byte("secret"), 0o600))
+
+	// Negative control: unresolvable generated: and missing file: sources are both reported in one pass.
+	badPatch := &schema3.Patch{
+		Schema: 3, ID: "dev-access-bad", Version: 1, Summary: "bad generated dir install",
+		Status: delta.StatusDev, Pack: "dev", Stage: schema3.StagePost,
+		Requires: schema3.Requires{
+			OS: schema3.Constraint{Any: true}, Donor: schema3.Constraint{Any: true},
+			CPU: schema3.Constraint{Any: true}, GPU: schema3.Constraint{Any: true}, Firmware: schema3.Constraint{Any: true},
+		},
+		Install: []schema3.InstallItem{
+			{To: "private/var/root/.testssh", From: "generated:dev-access/private/var/root/.testssh", Origin: schema3.Origin{Kind: "hao"}},
+			{To: "Library/LaunchDaemons/missing.plist", From: "file:missing.plist", Origin: schema3.Origin{Kind: "hao"}},
+		},
+	}
+	aBad := &assembler{
+		config: &Config{
+			Schema3: &Schema3Config{
+				RepoRoot:  repoDir,
+				Artifacts: map[string]string{"test_host_key": artFile},
+			},
+		},
+		items:       map[string][]item{"posts": {{step: "schema3 dev-access-bad", recipe: "dev-access-bad", kind: "schema3"}}},
+		schema3ByID: map[string]*schema3.Patch{"dev-access-bad": badPatch},
+	}
+	_, err := aBad.preflightSchema3(t.Context())
+	if err == nil {
+		t.Fatalf("negative control FAILED: preflightSchema3 should fail on unresolvable generated/file sources")
+	}
+	if !strings.Contains(err.Error(), "generated:dev-access/private/var/root/.testssh") || !strings.Contains(err.Error(), "missing.plist") {
+		t.Fatalf("preflightSchema3 should report all failing sources in one pass, got: %v", err)
+	}
+
+	// Positive control: mkdir + valid file:/artifact: sources pass preflight cleanly.
+	goodPatch := &schema3.Patch{
+		Schema: 3, ID: "dev-access-good", Version: 1, Summary: "good mkdir + installs",
+		Status: delta.StatusDev, Pack: "dev", Stage: schema3.StagePost,
+		Requires: badPatch.Requires,
+		Mkdir:    []schema3.MkdirItem{{Path: "private/var/root/.testssh", Mode: "0700", Owner: "root:wheel", Reason: "ssh dir"}},
+		Install: []schema3.InstallItem{
+			{To: "private/var/root/.testssh/ssh_host_ed25519_key", From: "artifact:test_host_key", Origin: schema3.Origin{Kind: "hao"}},
+			{To: "Library/LaunchDaemons/good.plist", From: "file:good.plist", Origin: schema3.Origin{Kind: "hao"}},
+		},
+	}
+	aGood := &assembler{
+		config:      aBad.config,
+		items:       map[string][]item{"posts": {{step: "schema3 dev-access-good", recipe: "dev-access-good", kind: "schema3"}}},
+		schema3ByID: map[string]*schema3.Patch{"dev-access-good": goodPatch},
+	}
+	if ok, err := aGood.preflightSchema3(t.Context()); err != nil || !ok {
+		t.Fatalf("preflightSchema3(good): ok=%v err=%v", ok, err)
+	}
+
+	// Negative control: preflightAOT catches mismatched AOTWorkerSHA256 before touching disk.
+	workerBin := filepath.Join(t.TempDir(), "aot-worker")
+	must(t, os.WriteFile(workerBin, []byte("#!/bin/sh\n"), 0o755))
+	aWorker := &assembler{
+		config: &Config{
+			Hooks:           []Hook{{Name: "hao-runtime"}},
+			AOTWorkerPath:   workerBin,
+			AOTWorkerSHA256: strings.Repeat("0", 64),
+		},
+	}
+	if _, err := aWorker.preflightAOT(t.Context()); err == nil || !strings.Contains(err.Error(), "digest does not match") {
+		t.Fatalf("negative control FAILED: preflightAOT should reject mismatched AOTWorkerSHA256, got: %v", err)
+	}
+}
