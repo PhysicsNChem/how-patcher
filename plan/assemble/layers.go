@@ -578,7 +578,14 @@ func (a *assembler) preflight(ctx context.Context) error {
 			return err
 		}
 		if cache != nil {
-			cacheView, err := diskimg.OpenReadOnlyView("cache", hookPath(*cache))
+			cacheDir := hookPath(*cache)
+			if _, err := os.Stat(cacheDir); err != nil && a.config.kitDir != "" {
+				kitCache := filepath.Join(a.config.kitDir, "hooks", filepath.Base(cacheDir))
+				if _, kerr := os.Stat(kitCache); kerr == nil {
+					cacheDir = kitCache
+				}
+			}
+			cacheView, err := diskimg.OpenReadOnlyView("cache", cacheDir)
 			if err != nil {
 				return err
 			}

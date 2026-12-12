@@ -226,21 +226,28 @@ func (a *assembler) preflightAOT(ctx context.Context) (bool, error) {
 				Do:   []string{"Stage the kit again with aot-worker built via make build, then build again."},
 			}
 		}
-		st, err := os.Stat(a.config.AOTWorkerPath)
+		workerPath := a.config.AOTWorkerPath
+		if _, err := os.Stat(workerPath); err != nil && a.config.kitDir != "" {
+			kitWorker := filepath.Join(a.config.kitDir, "assembly-source", filepath.Base(workerPath))
+			if _, kerr := os.Stat(kitWorker); kerr == nil {
+				workerPath = kitWorker
+			}
+		}
+		st, err := os.Stat(workerPath)
 		if err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0o111 == 0 {
 			return false, &work.Stop{
 				What: "the staged AOT worker helper is missing or not executable",
-				Why:  fmt.Sprintf("%s: %v", a.config.AOTWorkerPath, err),
+				Why:  fmt.Sprintf("%s: %v", workerPath, err),
 				Left: "nothing was erased or written",
 				Do:   []string{"Build aot-worker via make build and stage the kit again."},
 				Err:  err,
 			}
 		}
-		sum, err := work.HashFile(ctx, nil, a.config.AOTWorkerPath, nil)
+		sum, err := work.HashFile(ctx, nil, workerPath, nil)
 		if err != nil || sum != a.config.AOTWorkerSHA256 {
 			return false, &work.Stop{
 				What: "the staged AOT worker helper digest does not match kit.json",
-				Why:  fmt.Sprintf("%s sha256=%s want=%s", a.config.AOTWorkerPath, sum, a.config.AOTWorkerSHA256),
+				Why:  fmt.Sprintf("%s sha256=%s want=%s", workerPath, sum, a.config.AOTWorkerSHA256),
 				Left: "nothing was erased or written",
 				Do:   []string{"Stage the kit again from verified inputs, then build again."},
 				Err:  err,

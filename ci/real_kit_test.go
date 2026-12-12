@@ -28,6 +28,7 @@ func TestRealKitMakeAndRender(t *testing.T) {
 	}
 	for _, asmName := range assemblies {
 		t.Run(asmName, func(t *testing.T) {
+			t.Parallel()
 			verifyRealKit(t, top, asmName)
 		})
 	}
