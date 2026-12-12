@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -66,36 +65,6 @@ func DigestReader(ctx context.Context, r io.Reader) (Digest, int64, error) {
 			return "", n, rerr
 		}
 	}
-}
-
-// DigestFile hashes the regular file at path (or rel inside root if root != nil, without following symlinks).
-func DigestFile(ctx context.Context, root *os.Root, path string) (Digest, int64, error) {
-	var f *os.File
-	var err error
-	if root != nil {
-		st, lerr := root.Lstat(path)
-		if lerr != nil {
-			return "", 0, lerr
-		}
-		if !st.Mode().IsRegular() {
-			return "", 0, fmt.Errorf("%s is not a regular file", path)
-		}
-		f, err = root.Open(path)
-		if err != nil {
-			return "", 0, err
-		}
-		if after, serr := f.Stat(); serr != nil || !os.SameFile(st, after) {
-			_ = f.Close()
-			return "", 0, fmt.Errorf("%s changed while opening", path)
-		}
-	} else {
-		f, err = os.Open(path)
-		if err != nil {
-			return "", 0, err
-		}
-	}
-	defer f.Close()
-	return DigestReader(ctx, f)
 }
 
 // Scope classifies the granularity of an artifact or cache identity (Standard B1).

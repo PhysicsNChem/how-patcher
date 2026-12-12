@@ -27,9 +27,13 @@ func TestRegistryRegisterLookupAndStamps(t *testing.T) {
 	if !reg.HasHook("darwin27-kernel") || !reg.NeedsStage("darwin27-kernel") {
 		t.Fatal("hook/stage metadata not indexed")
 	}
-	res, err := reg.RunHook(context.Background(), "darwin27-kernel", Request{})
+	op, ok := reg.HookOp("darwin27-kernel")
+	if !ok || op != OpKernelLink {
+		t.Fatalf("HookOp: %q %v", op, ok)
+	}
+	res, err := reg.Run(context.Background(), op, Request{})
 	if err != nil || !called || len(res.Lines) != 1 || res.Lines[0] != "linked" {
-		t.Fatalf("RunHook: %+v %v", res, err)
+		t.Fatalf("Run: %+v %v", res, err)
 	}
 
 	stamp := string(artifact.DigestBytes([]byte("kernel-pkg-v1")))

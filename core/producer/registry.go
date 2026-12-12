@@ -174,15 +174,6 @@ func (r *Registry) HookOp(recipe string) (string, bool) {
 	return op, ok
 }
 
-// RunHook invokes the registered hook producer for recipe.
-func (r *Registry) RunHook(ctx context.Context, recipe string, req Request) (Result, error) {
-	op, ok := r.HookOp(recipe)
-	if !ok {
-		return Result{}, fmt.Errorf("no hook producer registered for recipe %q", recipe)
-	}
-	return r.Run(ctx, op, req)
-}
-
 // HasPost reports whether an assemble post producer is registered for recipe.
 func (r *Registry) HasPost(recipe string) bool {
 	r.mu.RLock()
@@ -197,15 +188,6 @@ func (r *Registry) PostOp(recipe string) (string, bool) {
 	defer r.mu.RUnlock()
 	op, ok := r.byPost[recipe]
 	return op, ok
-}
-
-// RunPost invokes the registered post producer for recipe.
-func (r *Registry) RunPost(ctx context.Context, recipe string, req Request) (Result, error) {
-	op, ok := r.PostOp(recipe)
-	if !ok {
-		return Result{}, fmt.Errorf("no post producer registered for recipe %q", recipe)
-	}
-	return r.Run(ctx, op, req)
 }
 
 // RowOp returns the registered producer operation name for an input row.

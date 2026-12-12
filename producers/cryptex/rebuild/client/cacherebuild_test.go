@@ -14,23 +14,6 @@ import (
 	"github.com/lythka/hao/core/worker/workertest"
 )
 
-func TestTheRebuildsStopsInTheAppsWords(t *testing.T) {
-	for code, facts := range map[string]map[string]string{
-		"views-differ":   {"problems": "the views differ from the source inventory (1): differs /usr/lib/hao/libhao.dylib"},
-		"refused":        {"what": "Swift catalog belongs to another source cache", "why": ""},
-		"rebuild-failed": {"line": "disk: 12 GB free", "log": "/work/build.log"},
-		"result-differs": {"file": "family/dyld_shared_cache_x86_64.07"},
-	} {
-		s := Stops[code](facts)
-		if s.What == "" || s.Why == "" || s.Left == "" || len(s.Do) == 0 || strings.HasSuffix(s.Why, ": ") {
-			t.Errorf("%s: %+v", code, s)
-		}
-	}
-	if s := Stops["views-differ"](map[string]string{"problems": "the views differ from the source inventory (1): differs /usr/lib/hao/libhao.dylib"}); s.Why != "differs /usr/lib/hao/libhao.dylib" {
-		t.Errorf("%q", s.Why)
-	}
-}
-
 func TestNativePhasesAndStops(t *testing.T) {
 	seen := map[string]bool{}
 	for _, p := range NativePhases {

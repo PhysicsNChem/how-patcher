@@ -18,7 +18,6 @@ import (
 	"github.com/lythka/hao/core/worker/workertest"
 	_ "github.com/lythka/hao/internal/register"
 	"github.com/lythka/hao/plan/assemble"
-	"github.com/lythka/hao/producers/cryptex/conformance"
 	cacherebuild "github.com/lythka/hao/producers/cryptex/rebuild/client"
 	shaderrepair "github.com/lythka/hao/producers/metal/repair"
 )
@@ -120,7 +119,7 @@ func TestHelperConformance_AOTWorker(t *testing.T) {
 	}
 
 	// 1. Run full cryptex/conformance suite against the real C11 aot-worker binary.
-	subj := conformance.Subject{
+	subj := conformanceSubject{
 		Path: workerBin,
 		Request: map[string]any{
 			"tool":     fakeTool,
@@ -133,7 +132,7 @@ func TestHelperConformance_AOTWorker(t *testing.T) {
 		Grace: 2 * time.Second,
 		Limit: 30 * time.Second,
 	}
-	if findings := conformance.Check(context.Background(), subj, t.TempDir()); len(findings) > 0 {
+	if findings := checkWorkerConformance(context.Background(), subj, t.TempDir()); len(findings) > 0 {
 		for _, f := range findings {
 			t.Errorf("aot-worker conformance finding: %s", f)
 		}
@@ -273,7 +272,7 @@ int main(void) {
 		"objc-writer":              "/objc",
 		"swift-conformance-writer": "/swift",
 	}
-	if findings := conformance.Check(context.Background(), conformance.Subject{
+	if findings := checkWorkerConformance(context.Background(), conformanceSubject{
 		Path:    workerBin,
 		Request: reqMap,
 		Grace:   2 * time.Second,
@@ -323,7 +322,7 @@ int main(void) {
 		if err := json.Unmarshal(raw, &rm); err != nil {
 			t.Fatalf("parse HAO_CACHE_REBUILD_REQUEST: %v", err)
 		}
-		if findings := conformance.Check(context.Background(), conformance.Subject{Path: realBin, Request: rm}, t.TempDir()); len(findings) > 0 {
+		if findings := checkWorkerConformance(context.Background(), conformanceSubject{Path: realBin, Request: rm}, t.TempDir()); len(findings) > 0 {
 			for _, f := range findings {
 				t.Errorf("real cache-rebuild conformance finding: %s", f)
 			}
@@ -408,7 +407,7 @@ int main(void) {
 		},
 		"threads": 2,
 	}
-	if findings := conformance.Check(context.Background(), conformance.Subject{
+	if findings := checkWorkerConformance(context.Background(), conformanceSubject{
 		Path:    workerBin,
 		Request: reqMap,
 		Grace:   2 * time.Second,
@@ -456,7 +455,7 @@ int main(void) {
 		if err := json.Unmarshal(raw, &rm); err != nil {
 			t.Fatalf("parse HAO_SHADER_REPAIR_REQUEST: %v", err)
 		}
-		if findings := conformance.Check(context.Background(), conformance.Subject{Path: realBin, Request: rm}, t.TempDir()); len(findings) > 0 {
+		if findings := checkWorkerConformance(context.Background(), conformanceSubject{Path: realBin, Request: rm}, t.TempDir()); len(findings) > 0 {
 			for _, f := range findings {
 				t.Errorf("real shader-repair conformance finding: %s", f)
 			}

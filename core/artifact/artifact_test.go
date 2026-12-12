@@ -1,7 +1,6 @@
 package artifact
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -119,10 +118,6 @@ func TestDirViewAndMapView(t *testing.T) {
 	got, err := dv.ReadFile("sub/f.txt")
 	if err != nil || string(got) != "abc" {
 		t.Fatalf("DirView.ReadFile: %q %v", got, err)
-	}
-	dig, n, err := DigestFile(context.Background(), dv.Root(), "sub/f.txt")
-	if err != nil || n != 3 || dig != DigestBytes([]byte("abc")) {
-		t.Fatalf("DigestFile: %s %d %v", dig, n, err)
 	}
 
 	mv := NewMapView("mem", map[string]MapFile{

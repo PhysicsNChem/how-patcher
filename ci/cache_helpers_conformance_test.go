@@ -21,7 +21,6 @@ import (
 	"github.com/lythka/hao/core/work"
 	"github.com/lythka/hao/core/worker/workertest"
 	"github.com/lythka/hao/plan/assemble"
-	"github.com/lythka/hao/producers/cryptex/conformance"
 )
 
 func buildGoHelper(t *testing.T, pkgRel, outBin string) string {
@@ -203,13 +202,13 @@ func TestHelperConformance_ShaderCacheWorker(t *testing.T) {
 	})
 
 	// 1. Full conformance check on real shader-cache-worker.
-	subj := conformance.Subject{
+	subj := conformanceSubject{
 		Path:    workerBin,
 		Request: map[string]any{"operation": "harvest", "harvest": harvestTar},
 		Grace:   2 * time.Second,
 		Limit:   30 * time.Second,
 	}
-	if findings := conformance.Check(context.Background(), subj, t.TempDir()); len(findings) > 0 {
+	if findings := checkWorkerConformance(context.Background(), subj, t.TempDir()); len(findings) > 0 {
 		for _, f := range findings {
 			t.Errorf("shader-cache-worker conformance finding: %s", f)
 		}
@@ -322,7 +321,7 @@ func TestHelperConformance_IconCacheWorker(t *testing.T) {
 			},
 		},
 	}
-	if findings := conformance.Check(context.Background(), conformance.Subject{
+	if findings := checkWorkerConformance(context.Background(), conformanceSubject{
 		Path: workerBin, Request: patchReq, Grace: 2 * time.Second, Limit: 30 * time.Second,
 	}, t.TempDir()); len(findings) > 0 {
 		for _, f := range findings {
@@ -393,7 +392,7 @@ func TestHelperConformance_IconCacheWorker(t *testing.T) {
 		{name: usrCache + "/com.apple.iconservices/__cache_info__", uid: 501, gid: 20, data: cacheInfo},
 	})
 
-	if findings := conformance.Check(context.Background(), conformance.Subject{
+	if findings := checkWorkerConformance(context.Background(), conformanceSubject{
 		Path:    workerBin,
 		Request: map[string]any{"operation": "harvest", "harvest": harvestTar},
 		Grace:   2 * time.Second,
@@ -503,7 +502,7 @@ INSERT INTO dir_table VALUES ('` + userFontPath + `', 1, X'AABB', 7);
 		{name: usrCache + "/com.apple.FontRegistry/fontregistry.user", uid: 501, gid: 20, data: userDB},
 	})
 
-	if findings := conformance.Check(context.Background(), conformance.Subject{
+	if findings := checkWorkerConformance(context.Background(), conformanceSubject{
 		Path:    workerBin,
 		Request: map[string]any{"operation": "font-registry", "harvest": fontHarvest},
 		Grace:   2 * time.Second,
@@ -600,7 +599,7 @@ INSERT INTO SessionCache VALUES ('drop-me');
 		t.Fatalf("ditto -c fixture: %v\n%s", err, out)
 	}
 
-	if findings := conformance.Check(context.Background(), conformance.Subject{
+	if findings := checkWorkerConformance(context.Background(), conformanceSubject{
 		Path:    workerBin,
 		Request: map[string]any{"operation": "user-template", "harvest": tplHarvest},
 		Grace:   2 * time.Second,

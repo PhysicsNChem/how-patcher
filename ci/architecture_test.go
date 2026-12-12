@@ -2,6 +2,7 @@ package ci_test
 
 import (
 	"encoding/json"
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -701,9 +702,13 @@ func TestScreenChangesInvalidateZeroProducerStamps(t *testing.T) {
 	}
 	cmd := exec.Command("go", "list", "-f", "{{.ImportPath}}\t{{join .Deps \" \"}}", "./producers/...")
 	cmd.Dir = root
-	out, err := cmd.CombinedOutput()
+	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("go list ./producers/... failed: %v\n%s", err, out)
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			t.Fatalf("go list ./producers/... failed: %v\n%s", err, ee.Stderr)
+		}
+		t.Fatalf("go list ./producers/... failed: %v", err)
 	}
 	forbidden := []string{
 		"github.com/lythka/hao/screens",
@@ -731,36 +736,33 @@ func TestScreenChangesInvalidateZeroProducerStamps(t *testing.T) {
 	}
 }
 
-// A parallel planner can pass all its own tests without building a single image.
-// Require command reachability for new plan and disk packages on the CI host.
+// A parallel planner or dead producer can pass its own tests without building a single image.
+// Require command or helper reachability for every plan, disk, and producer package with zero exceptions.
 func TestBuildPackagesReachableFromCommands(t *testing.T) {
 	list := func(args ...string) []string {
 		t.Helper()
 		cmd := exec.Command("go", append([]string{"list"}, args...)...)
 		cmd.Dir = ".."
-		out, err := cmd.CombinedOutput()
+		out, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("go list %v: %v\n%s", args, err, out)
+			var ee *exec.ExitError
+			if errors.As(err, &ee) {
+				t.Fatalf("go list %v: %v\n%s", args, err, ee.Stderr)
+			}
+			t.Fatalf("go list %v: %v", args, err)
 		}
 		return strings.Fields(string(out))
 	}
 	reachable := map[string]bool{}
-	for _, pkg := range list("-deps", "./cmd/...") {
+	for _, pkg := range list("-deps", "./cmd/...", "./producers/helpers/...") {
 		reachable[pkg] = true
 	}
-	exceptions := map[string]bool{}
-	for _, pkg := range list("-f", "{{if or .GoFiles .CgoFiles}}{{.ImportPath}}{{end}}", "./plan/...", "./disk/...") {
+	for _, pkg := range list("-f", "{{if or .GoFiles .CgoFiles}}{{.ImportPath}}{{end}}", "./plan/...", "./disk/...", "./producers/...") {
 		if reachable[pkg] {
 			continue
 		}
 		name := strings.TrimPrefix(pkg, repoModulePrefix+"/")
-		if !exceptions[name] {
-			t.Errorf("%s has no command caller. Put test helpers in _test.go or use the production path", name)
-		}
-		delete(exceptions, name)
-	}
-	for name := range exceptions {
-		t.Errorf("remove stale reachability exception for %s", name)
+		t.Errorf("%s has no command or helper caller. Put test helpers in _test.go or use the production path", name)
 	}
 }
 

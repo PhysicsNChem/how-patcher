@@ -316,14 +316,6 @@ func RecordInstalled(ctx context.Context, rep *work.Report, dir, inPlace string)
 	return RecordWithOptions(ctx, rep, dir, RecordOptions{InPlace: inPlace})
 }
 
-// RecordInstalledWithClones is RecordInstalled with same-run APFS-cloned paths inside DIR.
-func RecordInstalledWithClones(ctx context.Context, rep *work.Report, dir, inPlace string, clones map[string]string) error {
-	if inPlace == "" {
-		return errors.New("missing installer userspace row")
-	}
-	return RecordWithOptions(ctx, rep, dir, RecordOptions{InPlace: inPlace, Clones: clones})
-}
-
 // RecordWithOptions writes kit-files.jsonl using optional in-place userspace adoption, clone hints,
 // and same-process verified inode digests.
 func RecordWithOptions(ctx context.Context, rep *work.Report, dir string, opts RecordOptions) error {
