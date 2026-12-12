@@ -297,3 +297,24 @@ func TestKernelLinkCoalescing(t *testing.T) {
 		t.Fatalf("Case 2 (two patches declaring kc.link): got calls=%v, want [kext-pack-b]", calls)
 	}
 }
+
+func TestFilterDirectUserspacePatchFiltersTests(t *testing.T) {
+	p, err := schema3.LoadFile(filepath.Join("..", "..", "patches", "system", "golden-gate-userspace.patch.json"))
+	must(t, err)
+	direct, artifacts := filterDirectUserspacePatch(p, "/tmp/inputs")
+	if len(direct.Late) != 0 {
+		t.Fatalf("expected direct.Late cleared, got %d", len(direct.Late))
+	}
+	if len(direct.Edit) == 0 || len(artifacts) == 0 {
+		t.Fatalf("expected direct edits and artifacts, got edits=%d artifacts=%d", len(direct.Edit), len(artifacts))
+	}
+	// Filtered patch must satisfy EvaluateTests with zero DSC/producer mismatches.
+	if err := schema3.EvaluateTests(t.Context(), &direct, schema3.TestContext{}); err != nil {
+		t.Fatalf("EvaluateTests(filtered userspace patch) failed: %v", err)
+	}
+	// Direct bytes tests must still be retained and fail against an empty/incompatible target root.
+	badRoot := t.TempDir()
+	if err := schema3.EvaluateTests(t.Context(), &direct, schema3.TestContext{TargetRoot: badRoot}); err == nil {
+		t.Fatalf("negative control FAILED: filtered userspace patch must still enforce direct bytes tests on TargetRoot")
+	}
+}

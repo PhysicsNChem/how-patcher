@@ -736,6 +736,9 @@ type TestContext struct {
 	// InstalledByPatch marks paths installed earlier in the same patch (so pre-apply bytes
 	// checks skip targets that are created by this patch's own Install step).
 	InstalledByPatch map[string]bool
+	// UnpackedByPatch lists directory prefixes unpacked by this patch's own Install step
+	// (e.g. CPIO archives whose extracted files are edited later in the same patch).
+	UnpackedByPatch []string
 }
 
 // DefaultLateOpRegistered reports whether a schema: 3 Group 2 late op has a backing
@@ -872,8 +875,15 @@ func evalBytesTest(ctx context.Context, p *Patch, pt PatchTest, editByPath map[s
 	if eval.TargetRoot == "" && eval.Source == nil {
 		return nil
 	}
-	if ed.InputFrom == "" && eval.InstalledByPatch[ed.Path] {
-		return nil
+	if ed.InputFrom == "" {
+		if eval.InstalledByPatch[ed.Path] {
+			return nil
+		}
+		for _, dir := range eval.UnpackedByPatch {
+			if dir != "" && strings.HasPrefix(ed.Path, dir+"/") {
+				return nil
+			}
+		}
 	}
 	var (
 		input []byte

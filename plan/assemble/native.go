@@ -526,19 +526,11 @@ func readTargetInfo(env map[string]string) (model string, data []byte, err error
 	return model, data, nil
 }
 
-// applyUserspaceFiles applies golden-gate-userspace's System-volume Group 1 installs (display_state_shim,
-// corewifi_compat) and edits (CoreWiFiTahoe.dylib, WindowServer, hybridsearchd, launchd.plist) before
-// buildCryptexes seals the OS and App cryptexes.
-func (a *assembler) applyUserspaceFiles(ctx context.Context, it item) error {
-	p := a.schema3Patch(it.recipe)
-	if p == nil {
-		return nil
-	}
+func filterDirectUserspacePatch(p *schema3.Patch, inputsDir string) (schema3.Patch, map[string]string) {
 	direct := *p
 	direct.Late = nil
 	direct.Install = nil
 	artifacts := map[string]string{}
-	inputsDir := filepath.Join(hookDir(it), "inputs")
 	for _, ins := range p.Install {
 		if row, ok := strings.CutPrefix(ins.From, "artifact:"); ok {
 			row, _, _ = strings.Cut(row, "/")
@@ -549,6 +541,7 @@ func (a *assembler) applyUserspaceFiles(ctx context.Context, it item) error {
 		}
 	}
 	direct.Edit = nil
+	directEditPaths := map[string]bool{}
 	for _, ed := range p.Edit {
 		isDSC := false
 		for _, op := range ed.Ops {
@@ -559,8 +552,34 @@ func (a *assembler) applyUserspaceFiles(ctx context.Context, it item) error {
 		}
 		if !isDSC {
 			direct.Edit = append(direct.Edit, ed)
+			directEditPaths[ed.Path] = true
 		}
 	}
+	direct.Tests = nil
+	for _, pt := range p.Tests {
+		switch pt.Kind {
+		case "inventory":
+			direct.Tests = append(direct.Tests, pt)
+		case "bytes":
+			if directEditPaths[pt.Path] {
+				direct.Tests = append(direct.Tests, pt)
+			}
+		case "producer":
+			// direct.Late is cleared above; late producer ops run in OpCryptexSeal.
+		}
+	}
+	return direct, artifacts
+}
+
+// applyUserspaceFiles applies golden-gate-userspace's System-volume Group 1 installs (display_state_shim,
+// corewifi_compat) and edits (CoreWiFiTahoe.dylib, WindowServer, hybridsearchd, launchd.plist) before
+// buildCryptexes seals the OS and App cryptexes.
+func (a *assembler) applyUserspaceFiles(ctx context.Context, it item) error {
+	p := a.schema3Patch(it.recipe)
+	if p == nil {
+		return nil
+	}
+	direct, artifacts := filterDirectUserspacePatch(p, filepath.Join(hookDir(it), "inputs"))
 	if len(direct.Install) == 0 && len(direct.Edit) == 0 && len(direct.Mkdir) == 0 && len(direct.Remove) == 0 {
 		return nil
 	}

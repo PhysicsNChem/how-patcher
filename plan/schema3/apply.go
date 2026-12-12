@@ -92,13 +92,18 @@ func ApplyToRootWithOptions(ctx context.Context, p *Patch, root string, src Sour
 	// making any filesystem mutations on root.
 	if len(p.Tests) > 0 {
 		installedByPatch := make(map[string]bool, len(p.Install))
+		var unpackedByPatch []string
 		for _, ins := range p.Install {
 			installedByPatch[ins.To] = true
+			if ins.Unpack {
+				unpackedByPatch = append(unpackedByPatch, strings.TrimSuffix(ins.To, "/"))
+			}
 		}
 		if err := EvaluateTests(ctx, p, TestContext{
 			TargetRoot:       root,
 			Source:           src,
 			InstalledByPatch: installedByPatch,
+			UnpackedByPatch:  unpackedByPatch,
 		}); err != nil {
 			return nil, fmt.Errorf("%s: applicability check failed: %w", p.ID, err)
 		}

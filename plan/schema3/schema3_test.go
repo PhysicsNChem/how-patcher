@@ -876,3 +876,32 @@ func TestPatchApplicabilityTestsOperational(t *testing.T) {
 		t.Fatalf("expected patch selected when late producer registered, got selected=%d err=%v", len(resWithProd.Selected), err)
 	}
 }
+
+func TestEvaluateTestsUnpackedByPatch(t *testing.T) {
+	p := &schema3.Patch{
+		Schema: 3, ID: "unpacked-edit", Version: 1, Summary: "edits file inside unpacked dir",
+		Status: delta.StatusTested, Pack: "recovery", Stage: schema3.StageRecovery,
+		Requires: schema3.Requires{OS: schema3.Constraint{Any: true}, Donor: schema3.Constraint{Any: true}, CPU: schema3.Constraint{Any: true}, GPU: schema3.Constraint{Any: true}, Firmware: schema3.Constraint{Any: true}},
+		Tests: []schema3.PatchTest{
+			{Kind: "bytes", Path: "usr/local/hao/python/bin/python3.12", Detail: "target bytes match"},
+		},
+		Edit: []schema3.EditTarget{{
+			Path:   "usr/local/hao/python/bin/python3.12",
+			Origin: schema3.Origin{Kind: "hao"},
+			Ops:    []schema3.EditOp{{ID: "op1", Op: "bytes.replace", Args: json.RawMessage(`{"at":0,"find":"4142","replace":"4344"}`), Reason: "edit"}},
+		}},
+	}
+	emptyRoot := t.TempDir()
+	// Without UnpackedByPatch, missing target fails.
+	if err := schema3.EvaluateTests(t.Context(), p, schema3.TestContext{TargetRoot: emptyRoot}); err == nil {
+		t.Fatalf("expected missing target to fail without UnpackedByPatch")
+	}
+	// With matching UnpackedByPatch prefix, pre-apply bytes check passes.
+	if err := schema3.EvaluateTests(t.Context(), p, schema3.TestContext{TargetRoot: emptyRoot, UnpackedByPatch: []string{"usr/local/hao/python"}}); err != nil {
+		t.Fatalf("EvaluateTests(matching UnpackedByPatch): %v", err)
+	}
+	// With non-matching UnpackedByPatch prefix, missing target still fails.
+	if err := schema3.EvaluateTests(t.Context(), p, schema3.TestContext{TargetRoot: emptyRoot, UnpackedByPatch: []string{"usr/local/hao/other"}}); err == nil {
+		t.Fatalf("expected non-matching UnpackedByPatch prefix to still fail")
+	}
+}
