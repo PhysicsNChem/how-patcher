@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -14,16 +13,11 @@ import (
 	"github.com/lythka/hao/producers/inputs/apple27"
 )
 
-// realConfig is the step on Tahoe's real cache: HAO_KCBUILDER_TOP is a hao tree of its own (not a checkout with a shared
-// store: the row is written into its store/) that has the input row tahoe_os_cache_x86_64h in place.
-func realConfig(t *testing.T) Config {
+func realConfig(t *testing.T) (Config, artifact.RowHandle) {
 	t.Helper()
 	top := os.Getenv("HAO_KCBUILDER_TOP")
 	if top == "" {
 		t.Skip("HAO_KCBUILDER_TOP is not set")
-	}
-	if st, err := os.Lstat(filepath.Join(top, "store")); err != nil || !st.IsDir() {
-		t.Fatalf("%s/store is not a folder of its own: %v", top, err)
 	}
 	store, err := artifact.OpenPinStore(top, "mbp92-26B131")
 	if err != nil {
@@ -33,15 +27,11 @@ func realConfig(t *testing.T) Config {
 	if !ok {
 		t.Fatal("no row tahoe_os_cache_x86_64h")
 	}
-	c := Config{Top: top, Store: store, Cache: r.Path(), CachePin: apple27.Pin{SHA256: r.SHA256()}, Work: filepath.Join(top, "store/tmp"), Commit: "test"}
-	if err := os.MkdirAll(c.Work, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return c
+	row, _ := store.Find(Row)
+	return Config{Top: top, Store: store, Cache: r.Path(), CachePin: apple27.Pin{SHA256: r.SHA256()}, Commit: "test"}, row
 }
 
-// run runs the step and gives its events to SEE.
-func run(t *testing.T, c Config, see func(work.Event, func())) (work.End, error) {
+func runStage(t *testing.T, c Config, row artifact.RowHandle, out string, see func(work.Event, func())) (work.End, error) {
 	t.Helper()
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
@@ -51,19 +41,15 @@ func run(t *testing.T, c Config, see func(work.Event, func())) (work.End, error)
 		if see != nil {
 			see(e, stop)
 		}
-	}, func(ctx context.Context, rep *work.Report) error { return Make(ctx, rep, c) })
+	}, func(ctx context.Context, rep *work.Report) error { return Stage(ctx, rep, c, row, out) })
 	return cap.LastEnd, err
 }
 
-func fileThere(p string) bool { _, err := os.Lstat(p); return err == nil }
-
-// TestTheRealRow makes the row from Tahoe's real cache; it is what hao's row says, or Make fails. A row that is there is
-// kept, so a second making needs it moved away.
 func TestTheRealRow(t *testing.T) {
-	c := realConfig(t)
+	c, row := realConfig(t)
 	start := time.Now()
 	phase := ""
-	end, err := run(t, c, func(e work.Event, _ func()) {
+	end, err := runStage(t, c, row, t.TempDir(), func(e work.Event, _ func()) {
 		switch e := e.(type) {
 		case work.Progress:
 			if e.Phase != phase {
@@ -84,34 +70,5 @@ func TestTheRealRow(t *testing.T) {
 			err = fmt.Errorf("%w (%v)", err, s.Err)
 		}
 		t.Fatal(err)
-	}
-	if left, err := os.ReadDir(c.Work); err != nil || len(left) > 0 {
-		t.Errorf("left in the work folder: %v %v", left, err)
-	}
-}
-
-// TestStoppedOnTheRealCache stops the step while it reads the cache; nothing is left.
-func TestStoppedOnTheRealCache(t *testing.T) {
-	c := realConfig(t)
-	row, _ := c.Store.Find(Row)
-	if fileThere(filepath.Dir(row.Path())) {
-		t.Skipf("%s is there: it would be kept", row.Path())
-	}
-	var asked time.Time
-	end, err := run(t, c, func(e work.Event, stop func()) {
-		if p, ok := e.(work.Progress); ok && asked.IsZero() && p.Phase == "opening" && p.Done > p.Total/3 {
-			asked = time.Now()
-			stop()
-		}
-	})
-	t.Logf("%v %.2f s after the stop", end.State, time.Since(asked).Seconds())
-	if end.State != work.Stopped || !errors.Is(err, work.ErrStopped) {
-		t.Fatalf("%v %v", end.State, err)
-	}
-	if left, err := os.ReadDir(c.Work); err != nil || len(left) > 0 {
-		t.Errorf("left in the work folder: %v %v", left, err)
-	}
-	if fileThere(filepath.Dir(row.Path())) {
-		t.Errorf("%s is there", row.Path())
 	}
 }

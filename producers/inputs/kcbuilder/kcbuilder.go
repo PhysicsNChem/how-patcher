@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -57,48 +56,6 @@ func wrapErr(ctx context.Context, errp *error) {
 	case !errors.As(*errp, &s):
 		*errp = apple27.Failed(what+" could not be made", *errp)
 	}
-}
-
-// Make makes the row, or keeps it when an earlier run did. It takes its place only when it is what hao's rows say.
-func Make(ctx context.Context, rep *work.Report, c Config) (err error) {
-	defer wrapErr(ctx, &err)
-	row, ok := c.Store.Find(Row)
-	if !ok || len(row.SHA256()) != 64 {
-		return fmt.Errorf("hao's files have no checksum for %s", Row)
-	}
-	if filepath.Base(row.Path()) != filepath.Base(library) {
-		return fmt.Errorf("the row %s is not a file named %s: codesign names the signature after the file", Row, filepath.Base(library))
-	}
-	if ok, err := kept(ctx, rep, row); ok || err != nil {
-		return err
-	}
-	dir, err := os.MkdirTemp(c.Work, "kcbuilder-")
-	if err != nil {
-		return err
-	}
-	if dir, err = filepath.Abs(dir); err != nil {
-		return err
-	}
-	rep.Undo("remove "+dir, func(context.Context) error { return os.RemoveAll(dir) })
-	defer func() { _ = os.RemoveAll(dir) }()
-	out := filepath.Join(dir, "row")
-	if err := os.Mkdir(out, 0o755); err != nil {
-		return err
-	}
-	if err := Stage(ctx, rep, c, row, out); err != nil {
-		return err
-	}
-	place := filepath.Dir(row.Path())
-	if err := os.MkdirAll(filepath.Dir(place), 0o755); err != nil {
-		return apple27.Failed(what+" could not be put in place", err)
-	}
-	if err := os.Rename(out, place); err != nil {
-		return apple27.Failed(what+" could not be put in place", err)
-	}
-	if rep != nil {
-		rep.Note("cut, signed and checked")
-	}
-	return nil
 }
 
 // Stage cuts, signs, verifies, and records libKernelCollectionBuilder.dylib strictly into outDir
@@ -203,34 +160,6 @@ func cut(ctx context.Context, dir string) ([]byte, *dsc.Report, error) {
 	}
 	defer c.Close()
 	return c.Cut(ctx, library, dsc.Options{})
-}
-
-// kept reports the row of an earlier run that is there and right. Anything else at its place is refused, and so is a
-// folder there without the row: neither is this step's to delete, and the row is never made over it.
-func kept(ctx context.Context, rep *work.Report, row artifact.RowHandle) (bool, error) {
-	dir := filepath.Dir(row.Path())
-	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	} else if err != nil {
-		return false, err
-	}
-	inTheWay := func(why string, err error) error {
-		return &work.Stop{What: what + " cannot be put in place", Why: why, Left: "nothing was changed", Do: []string{"Move " + dir + " away and start again."}, Err: err}
-	}
-	st, err := os.Lstat(row.Path())
-	if err != nil || !st.Mode().IsRegular() {
-		return false, inTheWay("its folder is there without it", errors.Join(err, fmt.Errorf("%s is not a file", row.Path())))
-	}
-	rep.Phase("checking", st.Size())
-	err = row.Check(ctx, rep.Add)
-	if ctx.Err() != nil {
-		return false, context.Cause(ctx)
-	}
-	if err != nil {
-		return false, inTheWay("what is at its place is not what this release expects", err)
-	}
-	rep.Keep()
-	return true, nil
 }
 
 // record writes the two records beside the library: extraction.json, the cut's own record as the Python tool wrote it

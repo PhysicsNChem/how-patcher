@@ -644,6 +644,58 @@ INSERT INTO SessionCache VALUES ('drop-me');
 		}
 	}
 
+	// 3. LaunchServices mode: build a synthetic harvest with clean user + SystemDataOnly csstores,
+	// verify conformance + B2 OpHelperSeeds dispatch + contamination rejection.
+	lsTar := filepath.Join(tmp, "ls-harvest.tar")
+	userStoreBytes := []byte("LSCSSTORE-CLEAN-USER-PAYLOAD")
+	sysStoreBytes := []byte("LSCSSTORE-CLEAN-SYSTEMDATAONLY-PAYLOAD")
+	lsUserCache := "private/var/folders/ab/usr501/C"
+	lsUserDir0 := "private/var/folders/ab/usr501/0/com.apple.LaunchServices.dv"
+	writeFixtureTar(t, lsTar, []fixtureTarFile{
+		{name: "diag/cache-dirs.tsv", data: []byte("248\t" + sysCache + "\n501\t" + lsUserCache + "\n")},
+		{name: "diag/folders.txt", data: []byte("755 0 0 - private/var/folders/ab\n700 501 20 - " + lsUserCache + "\n")},
+		{name: "diag/system.txt", data: []byte("ProductVersion:\t27.0\nBuildVersion:\t26B131\n")},
+		{name: "diag/accounts.txt", data: []byte("harvestacct\n")},
+		{name: lsUserDir0 + "/com.apple.LaunchServices-448-v2.csstore", data: userStoreBytes, mode: 0o644, uid: 501},
+		{name: lsUserDir0 + "/SystemDataOnly-com.apple.LaunchServices-448-v2.csstore", data: sysStoreBytes, mode: 0o644, uid: 501},
+	})
+	if findings := checkWorkerConformance(context.Background(), conformanceSubject{
+		Path:    workerBin,
+		Request: map[string]any{"operation": "launchservices", "harvest": lsTar, "uid": 501},
+		Grace:   2 * time.Second,
+		Limit:   30 * time.Second,
+	}, t.TempDir()); len(findings) > 0 {
+		for _, f := range findings {
+			t.Errorf("seeds-worker (launchservices) conformance finding: %s", f)
+		}
+	}
+	lsOut := t.TempDir()
+	if _, err := workertest.Step(context.Background(), func(ctx context.Context, rep *work.Report) error {
+		_, _, rerr := assemble.DispatchSeedsHelper(ctx, producer.Default(), rep, workerBin, workerSHA,
+			producer.SeedsHelperRequest{Operation: "launchservices", Harvest: lsTar, UID: 501}, lsOut)
+		return rerr
+	}); err != nil {
+		t.Fatalf("OpHelperSeeds launchservices: %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(lsOut, "ls", "com.apple.LaunchServices-448-v2.csstore")); err != nil || !bytes.Equal(got, userStoreBytes) {
+		t.Fatalf("launchservices user csstore mismatch: %q %v", got, err)
+	}
+	// Negative control: contaminated LaunchServices store carrying forbidden needle MUST be rejected.
+	lsBadTar := filepath.Join(tmp, "ls-bad-harvest.tar")
+	writeFixtureTar(t, lsBadTar, []fixtureTarFile{
+		{name: "diag/cache-dirs.tsv", data: []byte("501\t" + lsUserCache + "\n")},
+		{name: "diag/folders.txt", data: []byte("755 0 0 - private/var/folders/ab\n700 501 20 - " + lsUserCache + "\n")},
+		{name: "diag/system.txt", data: []byte("ProductVersion:\t27.0\nBuildVersion:\t26B131\n")},
+		{name: lsUserDir0 + "/com.apple.LaunchServices-448-v2.csstore", data: []byte("BAD-/Users/harvestacct-LEAK"), mode: 0o644, uid: 501},
+	})
+	if _, err := workertest.Step(context.Background(), func(ctx context.Context, rep *work.Report) error {
+		_, _, rerr := assemble.DispatchSeedsHelper(ctx, producer.Default(), rep, workerBin, workerSHA,
+			producer.SeedsHelperRequest{Operation: "launchservices", Harvest: lsBadTar, UID: 501, Forbid: []string{"harvestacct"}}, t.TempDir())
+		return rerr
+	}); err == nil {
+		t.Fatal("negative control FAILED: seeds-worker accepted contaminated LaunchServices store")
+	}
+
 	// Negative control: tampered worker SHA-256 MUST be rejected before execution.
 	if _, err := workertest.Step(context.Background(), func(ctx context.Context, rep *work.Report) error {
 		_, _, rerr := assemble.DispatchSeedsHelper(ctx, producer.Default(), rep, workerBin, strings.Repeat("0", 64),

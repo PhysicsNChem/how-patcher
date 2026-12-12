@@ -20,7 +20,7 @@ var producerStamps = map[string]string{
 	"producers/inputs/compilerservice":      "1890ad67d776efc13c14d23eff52fb6c53e05460199260d83b5107e770f153a5",
 	"producers/inputs/dsc":                  "00659f71b76d3907099bb708744b2e3c50dd0c283992f5c6cf0c2243f090767e",
 	"producers/inputs/hardware":             "80eb1d038c37b76ed0a56a5d3f022f306d7749ad8c1a35723503d5ee96d440e9",
-	"producers/inputs/kcbuilder":            "4b51bd691dd1a61905ca1794130440a96d1a4813c18f938c3650952df78a828f",
+	"producers/inputs/kcbuilder":            "8e66c8a2b336fbf4b68a0219fe7b7b67705dc3289b095f1e49d4e639e71e5ca7",
 	"producers/inputs/kdk":                  "45a01caa32eb507058d0c7dfb72e47a6485919ec646bc0f1700b737823ab7ee6",
 	"producers/inputs/livetext":             "f45c1ac0c2adb3d98d219ea1490fe39697e662773a2be0ab48bcd0a9fa188347",
 	"producers/inputs/metal27":              "7fab5dcbeb098b67e8a37b9cd6504fc3f49a3056f37713ad0835b3468aad2329",
