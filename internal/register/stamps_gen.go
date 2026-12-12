@@ -6,8 +6,8 @@ package register
 // of its non-test source files, embedded assets, and transitive non-stdlib imports.
 var producerStamps = map[string]string{
 	"producers/cryptex/rebuild/client":      "a0e0b5fbaec4e62b4121c54b633e909c8bb57a68bb5e854b7c1a50d4e4f87357",
-	"producers/cryptex/seal":                "faf5e1c843fd9a20c83128ad1b3be97a1f4862050407107f357ec8849648ac19",
-	"producers/cryptex/seal/cachefix":       "dca1664d6f4bcf8f7826e670294142976af1b5f69cad2f3c52fd7c58ace307b4",
+	"producers/cryptex/seal":                "b9015eb6d4931b083ffe8d76f644e353161dcb31223bb4a66f57e589b71bb7b5",
+	"producers/cryptex/seal/cachefix":       "77ce3b9dc7ad3eaebf66ceb5e88ed293f2cc7e11d1eacaee8f8bed8bc88620ad",
 	"producers/cryptex/swift":               "a21450cab9523092dbde7c3eb1ba679374e3d9deca9b0ce4b369ac5e05869977",
 	"producers/edit/codesig":                "a96ddfd370dc640af5e2659f0feb6e99e5cb7e632a0f49cd80b68e707d10502f",
 	"producers/efi":                         "b9c5d690db950058d84093cbe4e2b905c339f02f4859612c0cf533db63dab9da",

@@ -477,13 +477,26 @@ class Port:
         old, new = pointer_uses(self.old, '_amfi'), pointer_uses(self.new, '_amfi')
         if not old:
             raise Missing(name, 'no AMFI interface use found in the old kernel')
-        changed = sorted(f for f in set(old) | set(new) if old.get(f) != new.get(f))
+        old_slots = {u for uses in old.values() for u in uses}
+        changed = []
+        added_callers = {}
+        for f in sorted(set(old) | set(new)):
+            ou, nu = old.get(f), new.get(f)
+            if ou == nu:
+                continue
+            if ou is None and nu and all(u in old_slots for u in nu):
+                added_callers[f] = [f'{kind} {slot:#x}' for kind, slot in nu]
+                continue
+            changed.append(f)
         if changed:
             raise Missing(name, 'AMFI interface slot uses differ in ' + ', '.join(
                 f'{f} {old.get(f)} -> {new.get(f)}' for f in changed[:6]))
         slots = sorted({f'{kind} {slot:#x}' for uses in new.values() for kind, slot in uses})
-        return self.ported(name, d, dict(method='every function reading the _amfi interface uses the same slots',
-                                         functions=len(new), slots=slots))
+        ev = dict(method='every function reading the _amfi interface uses the same slots',
+                  functions=len(new), slots=slots)
+        if added_callers:
+            ev['added_callers'] = added_callers
+        return self.ported(name, d, ev)
 
     def exec_entry(self):
         name = 'commpage-exec-entry.json'
@@ -498,14 +511,33 @@ class Port:
     def flags_tolerance(self):
         values = [int(self.profile['fixed_beyond_max'], 0), int(self.profile['fixed_beyond_max'], 0)
                   | int(self.profile['map_jit_flag'], 0)]
+        shift = [None]
+        disp_re = re.compile(r'\[(r[a-z0-9]+) \+ (0x[0-9a-f]+)\]')
+        add_re = re.compile(r'^add (r[a-z0-9]+), (0x[0-9a-f]+)$')
 
         def tolerate(x, y):
-            mx = re.match(r'test (e[a-z]+|r\d+d), (0x[0-9a-f]+)$', x.text.split('##')[0].strip())
-            my = re.match(r'test (e[a-z]+|r\d+d), (0x[0-9a-f]+)$', y.text.split('##')[0].strip())
-            if not (mx and my and mx.group(1) == my.group(1)):
-                return False
-            a, b = int(mx.group(2), 16), int(my.group(2), 16)
-            return all((v & 0xffffffff & a) == (v & 0xffffffff & b) for v in values)
+            tx, ty = x.text.split('##')[0].strip(), y.text.split('##')[0].strip()
+            mx = re.match(r'test (e[a-z]+|r\d+d), (0x[0-9a-f]+)$', tx)
+            my = re.match(r'test (e[a-z]+|r\d+d), (0x[0-9a-f]+)$', ty)
+            if mx and my and mx.group(1) == my.group(1):
+                a, b = int(mx.group(2), 16), int(my.group(2), 16)
+                return all((v & 0xffffffff & a) == (v & 0xffffffff & b) for v in values)
+            # Tolerate a uniform +8/+16 struct field offset shift (e.g. vm_object_t growth)
+            # when opcode, registers, and all non-displacement immediates remain identical.
+            dx, dy = disp_re.search(tx), disp_re.search(ty)
+            if dx and dy and dx.group(1) == dy.group(1):
+                if disp_re.sub('[REG + OFF]', tx) == disp_re.sub('[REG + OFF]', ty):
+                    delta = int(dy.group(2), 16) - int(dx.group(2), 16)
+                    if delta in (8, 16) and int(dx.group(2), 16) >= 8 and (shift[0] is None or shift[0] == delta):
+                        shift[0] = delta
+                        return True
+            ax, ay = add_re.match(tx), add_re.match(ty)
+            if ax and ay and ax.group(1) == ay.group(1):
+                delta = int(ay.group(2), 16) - int(ax.group(2), 16)
+                if delta in (8, 16) and int(ax.group(2), 16) >= 8 and (shift[0] is None or shift[0] == delta):
+                    shift[0] = delta
+                    return True
+            return False
         return tolerate
 
     def vm_flags(self):

@@ -448,3 +448,38 @@ func TestShape(t *testing.T) {
 		t.Fatal("a shape that is no hex was read")
 	}
 }
+
+func TestPrespecializationFilesArrayAndMapFormats(t *testing.T) {
+	mapJSON := `{
+		"cache_uuid": "5110770362BA38CD88A069B985B64F5A",
+		"files": {
+			"dyld_shared_cache_x86_64": {"edits": [{"at": 16, "before": "0102", "after": "0304", "reason": "main"}]},
+			"dyld_shared_cache_x86_64.06": {"edits": [{"at": 32, "before": "0506", "after": "0708", "reason": "sub"}]}
+		}
+	}`
+	arrJSON := `{
+		"cache_uuid": "5110770362BA38CD88A069B985B64F5A",
+		"files": [
+			{"file": "main", "edits": [{"at": 16, "before": "0102", "after": "0304", "reason": "main"}]},
+			{"file": ".06", "path": "/mnt/System/Library/dyld/dyld_shared_cache_x86_64.06", "edits": [{"at": 32, "before": "0506", "after": "0708", "reason": "sub"}]}
+		]
+	}`
+	var fromMap, fromArr Prespecialization
+	if err := json.Unmarshal([]byte(mapJSON), &fromMap); err != nil {
+		t.Fatalf("unmarshal map format: %v", err)
+	}
+	if err := json.Unmarshal([]byte(arrJSON), &fromArr); err != nil {
+		t.Fatalf("unmarshal array format: %v", err)
+	}
+	em, err := fromMap.Edits()
+	if err != nil {
+		t.Fatalf("fromMap.Edits: %v", err)
+	}
+	ea, err := fromArr.Edits()
+	if err != nil {
+		t.Fatalf("fromArr.Edits: %v", err)
+	}
+	if !reflect.DeepEqual(em, ea) {
+		t.Fatalf("edits differ:\nmap: %#v\narr: %#v", em, ea)
+	}
+}

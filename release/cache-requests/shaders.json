@@ -21,19 +21,19 @@
     {
       "id": "skylight-default",
       "bundle": "com.apple.SkyLight",
-      "path": "System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/Resources/default.metallib",
+      "path": "System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/Resources/SkyLightShaders.air64.metallib",
       "required": false
     },
     {
-      "id": "appkit-default",
-      "bundle": "com.apple.AppKit",
-      "path": "System/Library/Frameworks/AppKit.framework/Versions/C/Resources/default.metallib",
+      "id": "mps-core",
+      "bundle": "com.apple.MetalPerformanceShaders.MPSCore",
+      "path": "System/Library/Frameworks/MetalPerformanceShaders.framework/Versions/A/Frameworks/MPSCore.framework/Versions/A/Resources/default.metallib",
       "required": false
     },
     {
-      "id": "metal-performance-shaders",
-      "bundle": "com.apple.MetalPerformanceShaders",
-      "path": "System/Library/Frameworks/MetalPerformanceShaders.framework/Versions/A/Resources/default.metallib",
+      "id": "mps-ndarray",
+      "bundle": "com.apple.MetalPerformanceShaders.MPSNDArray",
+      "path": "System/Library/Frameworks/MetalPerformanceShaders.framework/Versions/A/Frameworks/MPSNDArray.framework/Versions/A/Resources/default.metallib",
       "required": false
     }
   ]

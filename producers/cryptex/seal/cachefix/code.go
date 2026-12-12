@@ -441,6 +441,63 @@ func (x *X86) ModelGates(gates Gates, target Target) (*Plan, error) {
 	return plan, nil
 }
 
+type prespecEdit struct {
+	At     int64
+	Before string
+	After  string
+	Reason string
+}
+
+type prespecFile struct {
+	Edits []prespecEdit `json:"edits"`
+}
+
+type prespecFiles map[string]prespecFile
+
+// UnmarshalJSON accepts both the map format {"<filename>": {"edits": [...]}} (committed
+// prespecialization.json) and the array format [{"file": "main"|".NN", "path": "...", "edits": [...]}]
+// emitted directly by `make prespecialization-overrides`.
+func (f *prespecFiles) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) > 0 && trimmed[0] == '[' {
+		var list []struct {
+			File  string        `json:"file"`
+			Path  string        `json:"path"`
+			Edits []prespecEdit `json:"edits"`
+		}
+		if err := json.Unmarshal(trimmed, &list); err != nil {
+			return err
+		}
+		out := make(prespecFiles, len(list))
+		for _, item := range list {
+			name := ""
+			if item.Path != "" {
+				name = filepath.Base(item.Path)
+			} else if item.File == "main" {
+				name = Stem
+			} else if item.File != "" {
+				if strings.HasPrefix(item.File, ".") {
+					name = Stem + item.File
+				} else {
+					name = item.File
+				}
+			}
+			if name == "" {
+				return errors.New("prespecialization: file entry missing file/path name")
+			}
+			out[name] = prespecFile{Edits: item.Edits}
+		}
+		*f = out
+		return nil
+	}
+	var m map[string]prespecFile
+	if err := json.Unmarshal(trimmed, &m); err != nil {
+		return err
+	}
+	*f = m
+	return nil
+}
+
 // Prespecialization is prespecialization-BUILD.json: the edits that keep Swift prespecialized metadata on, and the set
 // of overridden images they were made for.
 type Prespecialization struct {
@@ -448,14 +505,7 @@ type Prespecialization struct {
 	Overridden []string
 	Dropped    map[string]int64 `json:"descriptor_slots_dropped"`
 	Blocked    json.RawMessage
-	Files      map[string]struct {
-		Edits []struct {
-			At     int64
-			Before string
-			After  string
-			Reason string
-		}
-	}
+	Files      prespecFiles
 }
 
 // Regenerate says how the prespecialization edits are made again.

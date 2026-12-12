@@ -14,7 +14,7 @@
     {
       "id": "dock",
       "bundle": "com.apple.dock",
-      "path": "System/Library/CoreServices/Dock.app/Contents/Resources/Dock.icns",
+      "path": "System/Library/CoreServices/Dock.app/Contents/Resources/AppIcon.icns",
       "sizes": [32, 64, 128],
       "required": false
     },
@@ -28,7 +28,7 @@
     {
       "id": "system-settings",
       "bundle": "com.apple.systempreferences",
-      "path": "System/Applications/System Settings.app/Contents/Resources/AppIcon.icns",
+      "path": "System/Applications/System Settings.app/Contents/Resources/Settings.icns",
       "sizes": [32, 64, 128],
       "required": false
     },
