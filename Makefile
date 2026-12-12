@@ -18,8 +18,8 @@ help:
 
 build:
 	@mkdir -p "$(BIN_DIR)/arm64" "$(BIN_DIR)/amd64"
-	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 GOFLAGS=-mod=readonly $(GO) build -trimpath -buildvcs=false -o "$(BIN_DIR)/arm64"/ ./cmd/...
-	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 GOFLAGS=-mod=readonly $(GO) build -trimpath -buildvcs=false -o "$(BIN_DIR)/amd64"/ ./cmd/...
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 GOFLAGS=-mod=readonly $(GO) build -trimpath -buildvcs=false -o "$(BIN_DIR)/arm64"/ ./cmd/... ./producers/helpers/shader-cache-worker ./producers/helpers/icon-cache-worker ./producers/helpers/seeds-worker
+	CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 GOFLAGS=-mod=readonly $(GO) build -trimpath -buildvcs=false -o "$(BIN_DIR)/amd64"/ ./cmd/... ./producers/helpers/shader-cache-worker ./producers/helpers/icon-cache-worker ./producers/helpers/seeds-worker
 
 # ./ci runs standalone vet for every go.work entry, including on make boundaries.
 test:

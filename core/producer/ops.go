@@ -27,9 +27,6 @@ const (
 	OpOpenCoreBindRepairs  = "efi.opencore.bind_repairs"
 	OpOpenCoreAudit        = "efi.opencore.audit"
 	OpOpenCoreDropAppleDbl = "efi.opencore.drop_appledouble"
-	OpCachesIcons          = "caches.icons"
-	OpCachesSeeds          = "caches.seeds"
-	OpCachesShaderRequests = "caches.shader_requests"
 
 	// Host-side input / donor / shader row builders
 	OpDonorApple27         = "donor.apple27"
@@ -51,6 +48,9 @@ const (
 	OpHelperCacheRebuild = "helper.cache_rebuild"
 	OpHelperShaderRepair = "helper.shader_repair"
 	OpHelperAOT          = "helper.aot"
+	OpHelperShaderCache  = "helper.shader_cache"
+	OpHelperIconCache    = "helper.icon_cache"
+	OpHelperSeeds        = "helper.seeds"
 )
 
 // OpenCoreConfigRel is the EFI-relative path to OpenCore's config.plist.
@@ -358,4 +358,47 @@ type IdentityCarrierResult struct {
 	Data  string
 	Stubs int
 	Hooks [][2]string
+}
+
+// ShaderCacheHelperRequest is the typed request sent to shader-cache-worker.
+type ShaderCacheHelperRequest struct {
+	Operation     string   `json:"operation"`
+	Harvest       string   `json:"harvest,omitempty"`
+	UID           int      `json:"uid,omitempty"`
+	Base          string   `json:"base,omitempty"`
+	Additions     []string `json:"additions,omitempty"`
+	ShareAccounts bool     `json:"share_accounts,omitempty"`
+	DropDamaged   bool     `json:"drop_damaged,omitempty"`
+}
+
+// IconIndexRecordSpec describes one real IconServices v11 store.index record.
+type IconIndexRecordSpec struct {
+	IconDigest string  `json:"icon_digest"`
+	Min        float64 `json:"min"`
+	W          float64 `json:"w"`
+	H          float64 `json:"h"`
+	Scale      uint32  `json:"scale"`
+	DescDigest string  `json:"desc_digest"`
+	Unit       string  `json:"unit"`
+	ExtraHex   string  `json:"extra_hex,omitempty"`
+}
+
+// IconCacheHelperRequest is the typed request sent to icon-cache-worker.
+type IconCacheHelperRequest struct {
+	Operation     string                `json:"operation"`
+	Harvest       string                `json:"harvest,omitempty"`
+	UID           int                   `json:"uid,omitempty"`
+	Index         string                `json:"index,omitempty"`
+	Buckets       uint32                `json:"buckets,omitempty"`
+	RecordSize    uint32                `json:"record_size,omitempty"`
+	RehashBuckets uint32                `json:"rehash_buckets,omitempty"`
+	Records       []IconIndexRecordSpec `json:"records,omitempty"`
+}
+
+// SeedsHelperRequest is the typed request sent to seeds-worker.
+type SeedsHelperRequest struct {
+	Operation string   `json:"operation"`
+	Harvest   string   `json:"harvest"`
+	UID       int      `json:"uid,omitempty"`
+	Forbid    []string `json:"forbid,omitempty"`
 }

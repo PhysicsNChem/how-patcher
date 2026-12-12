@@ -32,7 +32,7 @@ const (
 
 func main() {
 	root := &cobra.Command{Use: "hao-patch", Short: "make, list, explain and apply hao's patches", SilenceUsage: true, SilenceErrors: true}
-	root.AddCommand(fromSpec(), fromChain(), makeCmd(), packCmd(), list(), explain(), apply(), convert(), chain(), checkSpecsCmd(), convertTreeCmd(), deltaCmd(), v3Cmd(), releaseCmd(), earlyKextsCmd(), recoveryOverlaysCmd(), definitionsIndexCmd())
+	root.AddCommand(fromSpec(), fromChain(), makeCmd(), packCmd(), list(), explain(), apply(), convert(), chain(), checkSpecsCmd(), convertTreeCmd(), deltaCmd(), v3Cmd(), releaseCmd(), earlyKextsCmd(), recoveryOverlaysCmd(), definitionsIndexCmd(), cacheCmd())
 	if err := root.ExecuteContext(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, "hao-patch:", text(err))
 		var refused *mk.Refused

@@ -478,6 +478,9 @@ func TestHelperConformance_RegistryInventory(t *testing.T) {
 	want := []string{
 		producer.OpHelperAOT,
 		producer.OpHelperCacheRebuild,
+		producer.OpHelperIconCache,
+		producer.OpHelperSeeds,
+		producer.OpHelperShaderCache,
 		producer.OpHelperShaderRepair,
 	}
 	if !slices.Equal(helpers, want) {
@@ -544,8 +547,19 @@ func TestProductionHelperDispatchConformance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	combined := string(regSrc) + "\n" + string(aotSrc)
-	for _, wantConst := range []string{"OpHelperCacheRebuild", "OpHelperShaderRepair", "OpHelperAOT"} {
+	cachesSrc, err := os.ReadFile(filepath.Join(root, "plan/assemble/caches.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	combined := string(regSrc) + "\n" + string(aotSrc) + "\n" + string(cachesSrc)
+	for _, wantConst := range []string{
+		"OpHelperCacheRebuild",
+		"OpHelperShaderRepair",
+		"OpHelperAOT",
+		"OpHelperShaderCache",
+		"OpHelperIconCache",
+		"OpHelperSeeds",
+	} {
 		if !strings.Contains(combined, "RunHelper") || !strings.Contains(combined, wantConst) {
 			t.Errorf("production helper dispatch missing RunHelper wiring for %s", wantConst)
 		}

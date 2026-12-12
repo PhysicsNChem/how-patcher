@@ -21,9 +21,6 @@ import (
 	diskimg "github.com/lythka/hao/disk/image"
 	"github.com/lythka/hao/plan/detect"
 	engine "github.com/lythka/hao/plan/sys"
-	"github.com/lythka/hao/producers/caches/icons"
-	"github.com/lythka/hao/producers/caches/seeds"
-	shaderreq "github.com/lythka/hao/producers/caches/shaders"
 	cryptex "github.com/lythka/hao/producers/cryptex/seal"
 	"github.com/lythka/hao/producers/efi"
 	"github.com/lythka/hao/producers/efi/opencore"
@@ -84,6 +81,24 @@ func registerInto(reg *producer.Registry) {
 			Reads:  []string{"system", "aot-tool"},
 			Writes: []string{"aot-cache"},
 		}),
+		producer.NewHelper(producer.Spec{
+			Name:   producer.OpHelperShaderCache,
+			Family: "caches",
+			Reads:  []string{"harvest", "shader-pack"},
+			Writes: []string{"shader-cache"},
+		}),
+		producer.NewHelper(producer.Spec{
+			Name:   producer.OpHelperIconCache,
+			Family: "caches",
+			Reads:  []string{"harvest", "icon-index"},
+			Writes: []string{"icon-cache"},
+		}),
+		producer.NewHelper(producer.Spec{
+			Name:   producer.OpHelperSeeds,
+			Family: "caches",
+			Reads:  []string{"harvest"},
+			Writes: []string{"font-registry", "user-template", "launchservices"},
+		}),
 	)
 
 	runShaderHelper := func(ctx context.Context, rep *work.Report, w worker.Worker, payload any, out string) (*worker.Result, error) {
@@ -98,9 +113,6 @@ func registerInto(reg *producer.Registry) {
 	registerAll(reg,
 		kernel.Producer(),
 		controlcenter.Producer(),
-		icons.Producer(),
-		seeds.Producer(),
-		shaderreq.Producer(),
 		haoruntimepkg.Producer(),
 		metallib.Producer(runShaderHelper),
 		quad.Producer(),

@@ -575,9 +575,6 @@ func checkStagedIdentity(t *testing.T, reg *producer.Registry, op string, settin
 				}
 			}
 		}
-		if op == producer.OpCachesShaderRequests && !seen["private/var/db/hao/caches/shaders/index.json"] {
-			t.Fatal("missing shader index")
-		}
 		if poison && !reflect.DeepEqual(baseline, res) {
 			return fmt.Errorf("%s changed its artifacts or delta under poisoned identity", op)
 		}
@@ -587,17 +584,10 @@ func checkStagedIdentity(t *testing.T, reg *producer.Registry, op string, settin
 }
 
 func TestPoisonedIdentity_AutoDiscoveredProducers(t *testing.T) {
-	check := func(op string, settings any, part delta.Part, count int) func(*testing.T) {
-		return func(t *testing.T) {
-			if err := checkStagedIdentity(t, producer.Default(), op, settings, part, count); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
 	fixtures := map[string]func(t *testing.T){
-		producer.OpCachesIcons:          check(producer.OpCachesIcons, nil, delta.PartData, 3),
-		producer.OpCachesSeeds:          check(producer.OpCachesSeeds, nil, delta.PartData, 6),
-		producer.OpCachesShaderRequests: check(producer.OpCachesShaderRequests, nil, delta.PartData, 2),
+		producer.OpHelperShaderCache:    func(t *testing.T) { /* covered in TestHelperConformance_ShaderCacheWorker */ },
+		producer.OpHelperIconCache:      func(t *testing.T) { /* covered in TestHelperConformance_IconCacheWorker */ },
+		producer.OpHelperSeeds:          func(t *testing.T) { /* covered in TestHelperConformance_SeedsWorker */ },
 		producer.OpHelperAOT:            func(t *testing.T) { /* covered in TestProductionHelperDispatchConformance */ },
 		// Covered by dedicated tests in this file / helper_conformance_test.go:
 		producer.OpOpenCoreMergeBack:    func(t *testing.T) { /* covered in TestPoisonedIdentity_OpenCore */ },
