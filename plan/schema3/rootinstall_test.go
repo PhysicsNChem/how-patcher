@@ -235,3 +235,168 @@ func TestPlanFileRoundTripAndTamperDetection(t *testing.T) {
 		t.Fatal("expected tampered schema3 plan to fail digest verification")
 	}
 }
+
+func TestApplyToRootPreservesTarOwnershipAndDirModes(t *testing.T) {
+	ctx := context.Background()
+	artDir := t.TempDir()
+	var tarBuf bytes.Buffer
+	tw := tar.NewWriter(&tarBuf)
+	writeDir := func(name string, mode int64, uid, gid int) {
+		t.Helper()
+		if err := tw.WriteHeader(&tar.Header{
+			Name:     name,
+			Typeflag: tar.TypeDir,
+			Mode:     mode,
+			Uid:      uid,
+			Gid:      gid,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile := func(name string, mode int64, uid, gid int, body string) {
+		t.Helper()
+		if err := tw.WriteHeader(&tar.Header{
+			Name:     name,
+			Typeflag: tar.TypeReg,
+			Mode:     mode,
+			Uid:      uid,
+			Gid:      gid,
+			Size:     int64(len(body)),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	writeDir("private/var/folders/zz/", 0o755, 0, 0)
+	writeDir("private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/", 0o755, 88, 88)
+	writeDir("private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/C/", 0o700, 88, 88)
+	writeDir("private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/C/WindowServer/", 0o700, 88, 88)
+	writeFile("private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/C/WindowServer/functions.data", 0o600, 88, 88, "metal-shader")
+	writeDir("Library/Caches/com.apple.iconservices.store/", 0o711, 240, 80)
+	writeFile("Library/Caches/com.apple.iconservices.store/store-info.plist", 0o640, 240, 80, "icon-store")
+	writeFile("Library/Caches/com.apple.iconservices.store/override.plist", 0o640, 240, 80, "explicit-override")
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(artDir, "caches.tar"), tarBuf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	ks := &KitSource{Artifacts: map[string]string{"caches": artDir}}
+	root := t.TempDir()
+	// Pre-create Library/Caches/com.apple.iconservices.store as 0755 to prove existing dirs get updated too.
+	if err := os.MkdirAll(filepath.Join(root, "Library/Caches/com.apple.iconservices.store"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	p := &Patch{
+		Schema:  SchemaVersion,
+		ID:      "test-tar-meta",
+		Version: 1,
+		Summary: "preserves tar file and directory uid/gid/mode",
+		Status:  delta.StatusTested,
+		Pack:    "base",
+		Stage:   StagePost,
+		Requires: Requires{
+			OS:       Constraint{Any: true},
+			Donor:    Constraint{Any: true},
+			CPU:      Constraint{Any: true},
+			GPU:      Constraint{Any: true},
+			Firmware: Constraint{Any: true},
+		},
+		Install: []InstallItem{
+			{
+				To:     "private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/C/WindowServer/functions.data",
+				From:   "artifact:caches/caches.tar!private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/C/WindowServer/functions.data",
+				Origin: Origin{Kind: "hao", Name: "caches"},
+			},
+			{
+				To:     "Library/Caches/com.apple.iconservices.store/store-info.plist",
+				From:   "artifact:caches/caches.tar!Library/Caches/com.apple.iconservices.store/store-info.plist",
+				Origin: Origin{Kind: "hao", Name: "caches"},
+			},
+			{
+				To:     "Library/Caches/com.apple.iconservices.store/override.plist",
+				From:   "artifact:caches/caches.tar!Library/Caches/com.apple.iconservices.store/override.plist",
+				Mode:   "0644",
+				Owner:  "root:wheel",
+				Origin: Origin{Kind: "hao", Name: "caches"},
+			},
+		},
+	}
+
+	// Verify KitSource.ResolveMetaFor returns exact file and ancestor dir metadata.
+	rf, err := ks.ResolveMetaFor(p.Install[0].From, p.Install[0].To)
+	if err != nil {
+		t.Fatalf("ResolveMetaFor: %v", err)
+	}
+	if rf.Owner != "88:88" || rf.Mode != 0o600 {
+		t.Fatalf("file meta = (%q, %#o), want (88:88, 0600)", rf.Owner, rf.Mode)
+	}
+	if len(rf.Dirs) != 4 {
+		t.Fatalf("expected 4 ancestor dirs, got %+v", rf.Dirs)
+	}
+	if rf.Dirs[2].Path != "private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/C" || rf.Dirs[2].Mode != 0o700 || rf.Dirs[2].Owner != "88:88" {
+		t.Fatalf("unexpected C dir meta: %+v", rf.Dirs[2])
+	}
+
+	// Apply unprivileged and verify modes, delta ownership, and NotSet recording for non-root UIDs/GIDs.
+	notSet := map[string][]string{}
+	ledger := delta.NewLedger("26B131", "25G342", "MacBookPro9,2")
+	opts := &ApplyOptions{Privileged: false, NotSet: notSet}
+	if _, err := ApplyToRootWithOptions(ctx, p, root, ks, ledger, nil, opts); err != nil {
+		t.Fatalf("ApplyToRootWithOptions: %v", err)
+	}
+
+	checkMode := func(rel string, want uint32) {
+		t.Helper()
+		var st unix.Stat_t
+		if err := unix.Lstat(filepath.Join(root, rel), &st); err != nil {
+			t.Fatalf("lstat %s: %v", rel, err)
+		}
+		if got := uint32(st.Mode) & 0o7777; got != want {
+			t.Fatalf("%s mode = %#o, want %#o", rel, got, want)
+		}
+	}
+	checkMode("private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r", 0o755)
+	checkMode("private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/C", 0o700)
+	checkMode("private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/C/WindowServer", 0o700)
+	checkMode("private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/C/WindowServer/functions.data", 0o600)
+	checkMode("Library/Caches/com.apple.iconservices.store", 0o711)
+	checkMode("Library/Caches/com.apple.iconservices.store/store-info.plist", 0o640)
+	checkMode("Library/Caches/com.apple.iconservices.store/override.plist", 0o644)
+
+	for _, rel := range []string{
+		"private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r",
+		"private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/C",
+		"private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/C/WindowServer/functions.data",
+		"Library/Caches/com.apple.iconservices.store",
+		"Library/Caches/com.apple.iconservices.store/store-info.plist",
+	} {
+		if len(notSet[rel]) == 0 {
+			t.Fatalf("expected unprivileged chown attempt recorded in NotSet for %s", rel)
+		}
+	}
+
+	// Verify delta ledger recorded effective tar ownership/mode and respected explicit overrides.
+	dataDelta, err := ledger.Build(delta.PartData)
+	if err != nil {
+		t.Fatalf("ledger.Build: %v", err)
+	}
+	byPath := map[string]delta.Entry{}
+	for _, e := range dataDelta.Entries {
+		byPath[e.Path] = e
+	}
+	if e := byPath["private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/C/WindowServer/functions.data"]; e.Owner != "88:88" || e.Mode != "0600" {
+		t.Fatalf("delta for functions.data = (owner=%q mode=%q), want (88:88, 0600)", e.Owner, e.Mode)
+	}
+	if e := byPath["Library/Caches/com.apple.iconservices.store/store-info.plist"]; e.Owner != "240:80" || e.Mode != "0640" {
+		t.Fatalf("delta for store-info.plist = (owner=%q mode=%q), want (240:80, 0640)", e.Owner, e.Mode)
+	}
+	if e := byPath["Library/Caches/com.apple.iconservices.store/override.plist"]; e.Owner != "root:wheel" || e.Mode != "0644" {
+		t.Fatalf("delta for override.plist = (owner=%q mode=%q), want (root:wheel, 0644)", e.Owner, e.Mode)
+	}
+}

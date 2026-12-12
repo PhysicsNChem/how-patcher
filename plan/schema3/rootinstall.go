@@ -305,6 +305,31 @@ func mkdirInside(top *os.File, rel string, mode uint32, attrs *targetAttrs, owne
 	return nil
 }
 
+// applyDirAttrs sets mode and owner on an existing directory strictly inside top without
+// following symlinks (used to preserve archive directory metadata even when directories already exist).
+func applyDirAttrs(top *os.File, rel string, mode uint32, owner string, attrs *targetAttrs) error {
+	if attrs == nil || rel == "" {
+		return nil
+	}
+	if err := CheckRelPath(rel); err != nil {
+		return err
+	}
+	n, err := vol.Inside(top, rel)
+	if err != nil {
+		return fmt.Errorf("dir %s: %w", rel, err)
+	}
+	defer n.Close()
+	kind, err := n.Kind()
+	if err != nil {
+		return fmt.Errorf("dir %s: %w", rel, err)
+	}
+	if kind != unix.S_IFDIR {
+		return fmt.Errorf("%s is not a directory", rel)
+	}
+	_, err = attrs.applyPreRename(rel, n, mode, owner, nil)
+	return err
+}
+
 // writeFileAtomic writes data strictly inside top at rel without following any symlink,
 // using a sibling temp file + renameat, clearing any existing lock flags before replacing,
 // and applying mode, owner, and post-rename BSD flags.

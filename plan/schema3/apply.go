@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -160,6 +161,7 @@ func ApplyToRootWithOptions(ctx context.Context, p *Patch, root string, src Sour
 			_ = os.RemoveAll(tmp)
 		}
 	}()
+	archiveDirs := map[string]ResolvedDir{}
 	for _, item := range p.Install {
 		if src == nil {
 			return nil, fmt.Errorf("%s: install %s requires a SourceResolver", p.ID, item.To)
@@ -216,19 +218,34 @@ func ApplyToRootWithOptions(ctx context.Context, p *Patch, root string, src Sour
 			}
 			continue
 		}
-		var data []byte
+		var resolved ResolvedFile
 		var err error
-		if tr, ok := src.(TargetSourceResolver); ok {
-			data, err = tr.ResolveFor(item.From, item.To)
-		} else {
-			data, err = src.Resolve(item.From)
+		switch r := src.(type) {
+		case MetadataSourceResolver:
+			resolved, err = r.ResolveMetaFor(item.From, item.To)
+		case TargetSourceResolver:
+			resolved.Data, err = r.ResolveFor(item.From, item.To)
+		default:
+			resolved.Data, err = src.Resolve(item.From)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: install %s: %w", p.ID, item.To, err)
 		}
-		mode := uint32(parseMode(item.Mode, 0o644))
-		if err := writeFileAtomic(ctx, top, item.To, data, mode, item.Owner, item.Flags, attrs); err != nil {
+		data := resolved.Data
+		fallbackMode := os.FileMode(0o644)
+		if resolved.Mode != 0 {
+			fallbackMode = os.FileMode(resolved.Mode)
+		}
+		mode := uint32(parseMode(item.Mode, fallbackMode))
+		owner := item.Owner
+		if owner == "" {
+			owner = resolved.Owner
+		}
+		if err := writeFileAtomic(ctx, top, item.To, data, mode, owner, item.Flags, attrs); err != nil {
 			return nil, fmt.Errorf("%s: install %s: %w", p.ID, item.To, err)
+		}
+		for _, d := range resolved.Dirs {
+			archiveDirs[d.Path] = d
 		}
 		report.Installed = append(report.Installed, item.To)
 
@@ -245,7 +262,7 @@ func ApplyToRootWithOptions(ctx context.Context, p *Patch, root string, src Sour
 			entry := delta.Entry{
 				Path: item.To, Verb: delta.VerbAdded, Patch: p.ID, Status: p.Status,
 				SHA256: newSum, Size: int64(len(data)), Origin: toDeltaOrigin(item.Origin),
-				Reason: reason, Mode: fmt.Sprintf("%04o", mode), Owner: item.Owner, Flags: item.Flags,
+				Reason: reason, Mode: fmt.Sprintf("%04o", mode), Owner: owner, Flags: item.Flags,
 			}
 			if existed {
 				entry.Verb = delta.VerbReplaced
@@ -253,6 +270,27 @@ func ApplyToRootWithOptions(ctx context.Context, p *Patch, root string, src Sour
 			}
 			if err := ledger.Record(partOf(item.To), entry); err != nil {
 				return nil, fmt.Errorf("%s: record delta for %s: %w", p.ID, item.To, err)
+			}
+		}
+	}
+	if len(archiveDirs) > 0 {
+		dirs := make([]ResolvedDir, 0, len(archiveDirs))
+		for _, d := range archiveDirs {
+			dirs = append(dirs, d)
+		}
+		// Apply deepest directories first so restrictive modes (e.g. 0700 or 0555)
+		// on a parent never block setting attributes on its children.
+		sort.Slice(dirs, func(i, j int) bool {
+			di := strings.Count(dirs[i].Path, "/")
+			dj := strings.Count(dirs[j].Path, "/")
+			if di != dj {
+				return di > dj
+			}
+			return dirs[i].Path < dirs[j].Path
+		})
+		for _, d := range dirs {
+			if err := applyDirAttrs(top, d.Path, d.Mode, d.Owner, attrs); err != nil {
+				return nil, fmt.Errorf("%s: archive dir %s: %w", p.ID, d.Path, err)
 			}
 		}
 	}
