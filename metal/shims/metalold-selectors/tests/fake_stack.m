@@ -1,6 +1,7 @@
 // fake_stack: stand-ins for the legacy Metal classes the shim attaches to (named Fake + the real name: the host's own
 // Metal holds the real names in this process), with the MetalOld 306 selectors the shim forwards to.
-// usage: fake_stack LIBMETALOLD_SELECTORS_DYLIB -> prints "ok NAME" / "FAIL NAME: why" lines, exit 1 on any FAIL.
+// usage: fake_stack LIBMETALOLD_SELECTORS_DYLIB FAKE_WRAPPER_DYLIB -> prints "ok NAME" / "FAIL NAME: why" lines, exit
+// 1 on any FAIL. FAKE_WRAPPER_DYLIB (tests/fake_wrapper.m) adds the wrapper's empty stubs from another image.
 // Built x86_64 like the dylib (tests/test_shim.py), run under Rosetta.
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
@@ -40,12 +41,32 @@ static int failures = 0;
 @interface Fake_MTLCommandQueue : NSObject @end
 @implementation Fake_MTLCommandQueue @end
 
+// MetalOld's command buffer: waitUntilScheduled / waitUntilCompleted return once the scheduled (completed) handlers
+// have run; -schedule and -complete play the driver's completion path
 @interface Fake_MTLCommandBuffer : NSObject
 @property uint64_t signalled;
+- (void)schedule;
+- (void)complete;
 @end
-@implementation Fake_MTLCommandBuffer
+@implementation Fake_MTLCommandBuffer { NSCondition *_cond; BOOL _scheduledDone, _completedDone; }
+- (instancetype)init { if ((self = [super init])) _cond = [NSCondition new]; return self; }
 - (void)encodeSignalEvent:(id)event value:(uint64_t)value { (void)event; self.signalled = value; }
+- (void)waitUntilScheduled { [_cond lock]; while (!_scheduledDone) [_cond wait]; [_cond unlock]; }
+- (void)waitUntilCompleted { [_cond lock]; while (!_completedDone) [_cond wait]; [_cond unlock]; }
+- (void)schedule { [_cond lock]; _scheduledDone = YES; [_cond broadcast]; [_cond unlock]; }
+- (void)complete { [_cond lock]; _scheduledDone = _completedDone = YES; [_cond broadcast]; [_cond unlock]; }
 @end
+
+// a command buffer class that implements the async waits in its own image, as Metal 27's _MTLCommandBuffer does
+@interface Native_MTLCommandBuffer : NSObject
+@property int ownCalls;
+@end
+@implementation Native_MTLCommandBuffer
+- (void)__waitUntilCompletedAsync:(void (^)(id))block { self.ownCalls++; block(self); }
+- (void)__waitUntilScheduledAsync:(void (^)(id))block { self.ownCalls++; block(self); }
+@end
+
+static dispatch_time_t in_seconds(double s) { return dispatch_time(DISPATCH_TIME_NOW, (int64_t)(s * NSEC_PER_SEC)); }
 
 @interface Fake_MTLCommandEncoder : NSObject
 @property id buffer; @property NSUInteger offset; @property NSUInteger index;
@@ -84,10 +105,15 @@ static int failures = 0;
 #define SEND(ret, obj, sel, ...) ((ret (*)(id, SEL, ...))objc_msgSend)(obj, sel_registerName(sel), ##__VA_ARGS__)
 
 int main(int argc, char **argv) { @autoreleasepool {
-    if (argc < 2) { fprintf(stderr, "usage: fake_stack DYLIB\n"); return 2; }
+    if (argc < 3) { fprintf(stderr, "usage: fake_stack DYLIB FAKE_WRAPPER_DYLIB\n"); return 2; }
     unsigned before = 0;
     Method *m = class_copyMethodList([Fake_MTLDevice class], &before);
     free(m);
+    // the wrapper's empty stubs are on the class before the shim attaches, as on the image (the wrapper loads first)
+    if (!dlopen(argv[2], RTLD_NOW)) { fprintf(stderr, "dlopen: %s\n", dlerror()); return 1; }
+    int (*install)(const char *) = dlsym(RTLD_DEFAULT, "fake_wrapper_install");
+    CHECK("fake wrapper: empty wait stubs installed from its own image", install && install("Fake_MTLCommandBuffer") == 2, "");
+    IMP stub = method_getImplementation(class_getInstanceMethod([Fake_MTLCommandBuffer class], sel_registerName("__waitUntilCompletedAsync:")));
     if (!dlopen(argv[1], RTLD_NOW)) { fprintf(stderr, "dlopen: %s\n", dlerror()); return 1; }
     unsigned (*attach)(const char *) = dlsym(RTLD_DEFAULT, "metalold_selectors_attach_prefixed");
     BOOL (*at_load)(void) = dlsym(RTLD_DEFAULT, "metalold_selectors_attached_at_load");
@@ -129,6 +155,48 @@ int main(int argc, char **argv) { @autoreleasepool {
     SEND(void, cb, "useResidencySet:", nil);
     SEND(void, cb, "encodeSignalEvent:value:agentMask:", nil, (uint64_t)7, (uint64_t)1);
     CHECK("command buffer: encodeSignalEvent:value:agentMask: forwards", cb.signalled == 7, "signalled=%llu", cb.signalled);
+
+    // Swift's async waits (MTLCommandBuffer.completed() / scheduled()): the wrapper's empty stubs are replaced, and the
+    // block gets the command buffer once the completed (scheduled) handlers have run, never before
+    IMP now = method_getImplementation(class_getInstanceMethod([Fake_MTLCommandBuffer class], sel_registerName("__waitUntilCompletedAsync:")));
+    CHECK("command buffer: the wrapper's empty completed-async stub is replaced", stub && now && now != stub, "");
+    __block id waited = nil;
+    __block int calls = 0;
+    dispatch_semaphore_t ran = dispatch_semaphore_create(0);
+    void (^record)(id) = ^(id buffer) { waited = buffer; calls++; dispatch_semaphore_signal(ran); };
+    Fake_MTLCommandBuffer *pending = [Fake_MTLCommandBuffer new];
+    SEND(void, pending, "__waitUntilCompletedAsync:", record);
+    BOOL early = dispatch_semaphore_wait(ran, in_seconds(0.2)) == 0;
+    [pending schedule];
+    early = early || dispatch_semaphore_wait(ran, in_seconds(0.2)) == 0;
+    CHECK("command buffer: completed-async does not call the block before completion", !early, "the block ran before the completed handlers");
+    [pending complete];
+    CHECK("command buffer: completed-async calls the block with the buffer after completion",
+          dispatch_semaphore_wait(ran, in_seconds(5)) == 0 && waited == pending, "block not called within 5 s");
+    Fake_MTLCommandBuffer *done = [Fake_MTLCommandBuffer new];
+    [done complete];
+    waited = nil;
+    SEND(void, done, "__waitUntilCompletedAsync:", record);
+    CHECK("command buffer: completed-async on a completed buffer calls the block",
+          dispatch_semaphore_wait(ran, in_seconds(5)) == 0 && waited == done, "block not called within 5 s");
+    Fake_MTLCommandBuffer *queued = [Fake_MTLCommandBuffer new];
+    waited = nil;
+    SEND(void, queued, "__waitUntilScheduledAsync:", record);
+    early = dispatch_semaphore_wait(ran, in_seconds(0.2)) == 0;
+    CHECK("command buffer: scheduled-async does not call the block before scheduling", !early, "the block ran before the scheduled handlers");
+    [queued schedule];
+    CHECK("command buffer: scheduled-async calls the block with the buffer after scheduling",
+          dispatch_semaphore_wait(ran, in_seconds(5)) == 0 && waited == queued, "block not called within 5 s");
+    CHECK("command buffer: each wait calls its block once", calls == 3, "calls=%d", calls);
+    SEND(void, [Fake_MTLCommandBuffer new], "__waitUntilCompletedAsync:", nil);
+    CHECK("command buffer: a nil block is ignored", YES, "");
+    // a class whose own image implements the waits (Metal 27) keeps them; this one is in fake_stack's own image
+    attach("Native");
+    Native_MTLCommandBuffer *native = [Native_MTLCommandBuffer new];
+    waited = nil;
+    SEND(void, native, "__waitUntilCompletedAsync:", record);
+    SEND(void, native, "__waitUntilScheduledAsync:", record);
+    CHECK("command buffer: a class's own async waits are kept", native.ownCalls == 2 && waited == native, "ownCalls=%d", native.ownCalls);
 
     FakeMTLIGAccelRenderCommandEncoder *enc = [FakeMTLIGAccelRenderCommandEncoder new];
     SEND(void, enc, "setVertexBuffer:offset:attributeStride:atIndex:", @"b", (NSUInteger)64, NSUIntegerMax, (NSUInteger)3);

@@ -3,24 +3,24 @@
 Builds `libmetalold-selectors.dylib`, which adds to OCLP's legacy Metal stack
 (MetalOld 306 with the Intel HD 4000 driver) the Metal selectors newer frameworks send
 and the stack does not answer, each with the answer a device lacking the feature
-gives. [patches/metalold-selectors](../../../patches/metalold-selectors/README.md) installs it. The `survey/` tools
+gives. The recipe [metalold-selectors](../../../patches/metal/metalold-selectors.patch.json) installs it. The `survey/` tools
 enumerate the gap and check the artifact against the real legacy stack.
 
 ## Usage
 
 ```sh
 python3.14 -I release/build/build metalold-selectors --artifact OUTPUT_PARENT          # dylib + build.json
-python3.14 -I src/shims/metalold-selectors/survey/survey DYLIB LEGACY_RUNTIME TARGET_PROTOCOLS.json OUT
+python3.14 -I metal/shims/metalold-selectors/survey/survey DYLIB LEGACY_RUNTIME TARGET_PROTOCOLS.json OUT
                                                                           # OUT/survey-before/after.json, survey.json
-python3.14 -I -m unittest discover -s src/shims/metalold-selectors/tests
+python3.14 -I -m unittest discover -s metal/shims/metalold-selectors/tests
 ```
 
-`LEGACY_RUNTIME` is a `src/cache/shaders` replay runtime. The survey inputs are made once
+`LEGACY_RUNTIME` is a `metal/shaders` replay runtime. The survey inputs are made once
 per target macOS build with [ipsw](https://github.com/blacktop/ipsw):
 
 ```sh
 ipsw dyld macho TARGET_CACHE /System/Library/Frameworks/Metal.framework/Versions/A/Metal --objc > metal-objc.txt
-python3.14 -I src/shims/metalold-selectors/survey/parse_protocols.py metal-objc.txt TARGET_PROTOCOLS.json
+python3.14 -I metal/shims/metalold-selectors/survey/parse_protocols.py metal-objc.txt TARGET_PROTOCOLS.json
 ```
 
 The call-site analysis over an image's shared cache finds which missing selectors
@@ -30,14 +30,14 @@ are actually sent, by whom, and whether the call is guarded:
 ipsw dyld imports IMAGE_CACHE /System/Library/Frameworks/Metal.framework/Versions/A/Metal   # Metal importers
 # For each importer: `ipsw dyld macho IMAGE_CACHE IMG --objc --objc-refs` (the "@selectors refs" section)
 # into SCRATCH/selrefs-addr/<name>.txt; `ipsw dyld extract` and `otool -tV` into SCRATCH/extract and SCRATCH/asm.
-python3.14 -I src/shims/metalold-selectors/survey/callsites.py SCRATCH MISSING_SELECTORS.json callsites.tsv
+python3.14 -I metal/shims/metalold-selectors/survey/callsites.py SCRATCH MISSING_SELECTORS.json callsites.tsv
 ```
 
 ## Inputs and outputs
 
 - In: `metalold_selectors.m`, Xcode clang and a macOS 26 or later SDK. The dylib
   targets macOS 13 and links only Foundation; it must not link Metal, because it loads
-  inside Metal. Optional: a `src/cache/shaders` replay runtime (`runtime.json`, `fw/`,
+  inside Metal. Optional: a `metal/shaders` replay runtime (`runtime.json`, `fw/`,
   `bundles/`: MetalOld and the driver under Rosetta) and the target protocols JSON.
 - Out: `release/build/build metalold-selectors` writes `libmetalold-selectors.dylib` (x86_64 `MH_DYLIB`, install name
   `/usr/lib/libmetalold-selectors.dylib`, ad hoc signed with identifier `libmetalold-selectors`) and the driver's
@@ -60,7 +60,7 @@ command classes, `MOSTexture` -> `MTLIOAccelTexture`, `MOSPipelineState`,
 for each donor method whose selector the target class does not answer
 (`class_getInstanceMethod`, which includes superclasses), adds the donor's IMP with
 `class_addMethod`. Driver subclasses such as `MTLIGAccelDevice` inherit the additions.
-An existing method is never replaced. Forwarding to a Metal 306 selector goes through
+An existing method is never replaced, with one exception (`stub_targets`, below). Forwarding to a Metal 306 selector goes through
 `id<MOSLegacy>` so the compiler emits the right call (`objc_msgSend_stret` for
 `MTLSize`). `METALOLD_SELECTORS=0` in the environment turns the constructor off.
 `metalold_selectors_attach_prefixed(prefix)` performs the same attach on classes
@@ -90,8 +90,34 @@ Rules for an answer:
   `isSystemDefaultDevice`, bindless depth-stencil states in argument encoders,
   depth-bounds testing.
 
+**The wrapper's empty stubs (`stub_targets`).** OCLP's wrapper (the `Metal` in front of
+`MetalOld`) adds 196 stub methods to MetalOld's classes by category (`Stub`). Most give
+the honest answer for a missing feature (nil or 0), and the attach above keeps them,
+since the class answers. Two break their caller instead:
+`-[_MTLCommandBuffer __waitUntilCompletedAsync:]` and `__waitUntilScheduledAsync:`, which
+libswiftMetal's `MTLCommandBuffer.completed()` and `scheduled()` call with a block that
+takes the command buffer and then await. The stubs never call the block, so
+`await commandBuffer.completed()` never returns on this stack (Weather's precipitation
+map card stayed on its spinner). Metal 27's `_MTLCommandBuffer` calls the block once
+the completed (scheduled) handlers have run: at once if they have, else from its
+completion path. `MOSCommandBufferWaits` calls it after MetalOld's
+`waitUntilCompleted` (`waitUntilScheduled`). These return exactly when those handlers
+have run (`_completedCallbacksDone`, `_scheduledCallbacksDone`), also when the wait
+starts before the commit. The block runs on a global queue (user-initiated), one
+blocked worker per pending await. Testing `status` instead would be early, because
+MetalOld sets the status before it runs the handlers. For each of these selectors the
+donor method is added where nothing answers. It replaces the method the class itself
+holds only when that method's code lies outside the class's own image (`dladdr` of the
+IMP against `class_getImageName`): a category from another image, which on this stack
+is the wrapper's stub. A class that implements the selector itself, as Metal 27's
+`_MTLCommandBuffer` does, keeps its own, and so does a class that inherits one. Of the
+wrapper's other stubs, the ones that take a completion block are `MTLCompiler`'s and
+`_MTLDevice`'s `...compilerTask:completionHandler:` methods. These are Metal 4 compiler
+SPI, not among the selectors libswiftMetal sends, and MetalOld makes no Metal 4
+objects.
+
 The survey (`survey/survey.m`, x86_64, run in the replay runtime's environment from
-`src/cache/shaders/lib/harness.py`) loads the Metal wrapper and the driver bundle,
+`metal/shaders/lib/harness.py`) loads the Metal wrapper and the driver bundle,
 optionally the dylib, then for every class takes the protocols it adopts, closes them
 over the target's protocol inheritance and asks `class_respondsToSelector` for every
 method. `survey/callsites.py` finds the code call sites: each importer's
@@ -106,22 +132,31 @@ which is why the call-site pass exists.
 
 `tests/test_shim.py` builds the dylib and `tests/fake_stack.m` (stand-in classes with
 the Metal 306 selectors the shim forwards to), runs them under Rosetta with the
-constructor off and the prefixed attach, and checks 35 answers (NO, nil with error,
-forwarded arguments, no-ops, stret, round trips, no override), idempotence, the kill
-switch, the Mach-O (x86_64 dylib, install name, no Metal link, ad hoc signature),
-`build.json`, and `parse_protocols.py` on a sample. With
+constructor off and the prefixed attach, and checks 43 answers (NO, nil with error,
+forwarded arguments, no-ops, stret, round trips, no override), idempotence and the
+kill switch. The async waits run against `tests/fake_wrapper.m`, a dylib that adds
+empty wait stubs from its own image as the wrapper does. The checks: the stub is
+replaced, no block runs before completion (or scheduling), the block runs once with the
+buffer after it (also on a buffer already complete), and a class's own waits are kept.
+It also checks the Mach-O (x86_64 dylib, install name, no Metal link, ad hoc
+signature), `build.json`, and `parse_protocols.py` on a sample. With
 `METALOLD_SELECTORS_LEGACY_RUNTIME` and `METALOLD_SELECTORS_TARGET_PROTOCOLS` set, it
 also runs the real survey. Against a replay runtime and Metal 373.7's protocols,
 `MTLIGAccelDevice` misses 74 device selectors before the shim and 12 after (the
 deliberately omitted ones above), and every selector with a product-framework call
-site is answered by its receiver.
+site is answered by its receiver. On the replay runtime's real stack (wrapper,
+`MetalOld`, the HD 4000 driver bundle, under Rosetta), `_MTLCommandBuffer`,
+`MTLIOAccelCommandBuffer` and `MTLIGAccelCommandBuffer` resolve both waits to the
+wrapper's stub before the shim and to `MOSCommandBufferWaits` after it. In an x86_64
+process on macOS 27.2, Metal 27's own `_MTLCommandBuffer` keeps its waits with the
+shim loaded.
 
 ## Provenance
 
 The answers were read from Tahoe's own `Metal` (disassembled with `ipsw dyld
 extract --objc` and `otool -tV`). The method-donor pattern is the Objective-C
 runtime's documented `class_addMethod` use. Dependencies: Xcode clang, Rosetta for the
-tests, `ipsw` and `otool` for the survey, and `src/cache/shaders/lib/harness.py` for the
+tests, `ipsw` and `otool` for the survey, and `metal/shaders/lib/harness.py` for the
 legacy runtime environment.
 
 ## Limitations
@@ -139,3 +174,4 @@ legacy runtime environment.
 ## Revisions
 
 - r3 2026-11-10 Initial public release.
+- r4 2026-12-13 Swift's async command-buffer waits (`completed()`, `scheduled()`) resume on the legacy stack: the wrapper's empty wait stubs are replaced (`stub_targets`).

@@ -3,8 +3,11 @@
 // feature gives. Loaded by the GPU driver bundle (LC_LOAD_WEAK_DYLIB added by patches/metalold-selectors), so it is
 // in the process exactly when the legacy device classes are.
 //
-// Rules of this file (src/shims/metalold-selectors/README.md "How it works"):
+// Rules of this file (metal/shims/metalold-selectors/README.md "How it works"):
 //   - a method is added only when the class, with its superclasses, does not answer the selector (never an override);
+//   - the one exception, `stub_targets`: a selector OCLP's Metal wrapper answers with an empty category method that
+//     breaks its caller (a completion block never called) gets a working method in place of that stub, and only
+//     where the method the class holds has its code outside the class's own image; a class's own method is kept;
 //   - a capability query answers NO, a factory for an object kind this stack has answers nil (with an NSError where
 //     the call takes one), a renamed selector forwards to its pre-rename name, a residency-set call is a no-op (the
 //     device never hands out a residency set), a dynamic-attribute-stride encoder call forwards to the static variant
@@ -14,6 +17,8 @@
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
+#include <dispatch/dispatch.h>
+#include <dlfcn.h>
 #include <os/log.h>
 
 typedef struct { NSUInteger width, height, depth; } MOSSize;       // MTLSize
@@ -37,6 +42,8 @@ static const NSInteger MOSShaderValidationDisabled = 2;              // MTLShade
 - (MOSSize)sparseTileSizeWithTextureType:(NSUInteger)type pixelFormat:(NSUInteger)format sampleCount:(NSUInteger)samples;
 - (id)newTextureViewWithPixelFormat:(NSUInteger)format textureType:(NSUInteger)type levels:(NSRange)levels slices:(NSRange)slices;
 - (void)encodeSignalEvent:(id)event value:(uint64_t)value;
+- (void)waitUntilScheduled;
+- (void)waitUntilCompleted;
 - (void)setVertexBuffer:(id)buffer offset:(NSUInteger)offset atIndex:(NSUInteger)index;
 - (void)setVertexBuffers:(const id *)buffers offsets:(const NSUInteger *)offsets withRange:(NSRange)range;
 - (void)setVertexBufferOffset:(NSUInteger)offset atIndex:(NSUInteger)index;
@@ -184,6 +191,34 @@ static const void *MOSWritableHeapsKey = &MOSWritableHeapsKey;
 }
 @end
 
+// ---- _MTLCommandBuffer: Swift's async waits (stub_targets) --------------------------------------------------------
+// libswiftMetal's MTLCommandBuffer.completed() and scheduled() pass these a block that takes the command buffer and
+// await it. Metal 27's _MTLCommandBuffer calls the block once the completed (scheduled) handlers have run: at once
+// if they have, else from its completion path. MetalOld 306 predates both selectors, and OCLP's wrapper answers them
+// with empty methods, so the block is never called and the awaiting task never resumes. MetalOld's
+// waitUntilCompleted and waitUntilScheduled return exactly when those handlers have run (also when the wait starts
+// before the commit), so the block is called after that wait, on a global queue: Metal 27's order, at the cost of
+// one blocked worker per pending await.
+@interface MOSCommandBufferWaits : NSObject @end
+@implementation MOSCommandBufferWaits
+- (void)__waitUntilCompletedAsync:(void (^)(id))block {
+    if (!block) return;
+    id buffer = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        [(id<MOSLegacy>)buffer waitUntilCompleted];
+        block(buffer);
+    });
+}
+- (void)__waitUntilScheduledAsync:(void (^)(id))block {
+    if (!block) return;
+    id buffer = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        [(id<MOSLegacy>)buffer waitUntilScheduled];
+        block(buffer);
+    });
+}
+@end
+
 // ---- _MTLCommandEncoder (render and compute encoders): dynamic attribute stride ----------------------------------
 // The device answers supportsDynamicAttributeStride NO. A caller honouring that passes MTLAttributeStrideStatic and
 // these are then exactly the static calls; another stride is a contract violation the static call cannot honour.
@@ -328,6 +363,56 @@ static unsigned attach(Class target, Class donor) {
     return added;
 }
 
+// ---- stub_targets: where the wrapper's empty method breaks the caller ---------------------------------------------
+// OCLP's wrapper (the Metal framework in front of MetalOld) adds empty methods to MetalOld's classes by category. For
+// most the empty answer is the honest one (nil or 0 for a feature this stack lacks), and attach() keeps them. For
+// these donors' selectors it is not: the caller waits for a block the stub never calls. Each donor method is added
+// where nothing answers, as attach() does, and replaces the method the class holds only when that method's code lies
+// outside the class's own image (a category from another image: on the legacy stack, the wrapper's stub). A class
+// that implements the selector itself, as Metal 27's _MTLCommandBuffer does, keeps its own; so does a class that
+// inherits one.
+static const struct { const char *target; const char *donor; } stub_targets[] = {
+    {"_MTLCommandBuffer", "MOSCommandBufferWaits"},
+};
+
+// The method CLS itself holds for SEL (its own or a category's, not a superclass's), or NULL.
+static Method held_method(Class cls, SEL sel) {
+    unsigned n = 0;
+    Method found = NULL, *methods = class_copyMethodList(cls, &n);
+    for (unsigned i = 0; i < n && !found; i++)
+        if (method_getName(methods[i]) == sel) found = methods[i];   // the first one is the one the runtime calls
+    free(methods);
+    return found;
+}
+
+// Whether IMP's code lies in the image that defines CLS. Unknown counts as yes, so nothing is replaced on a guess.
+static BOOL in_own_image(Class cls, IMP imp) {
+    Dl_info info;
+    const char *own = class_getImageName(cls);
+    if (!own || !dladdr((const void *)imp, &info) || !info.dli_fname) return YES;
+    return strcmp(own, info.dli_fname) == 0;
+}
+
+static unsigned replace_stubs(Class target, Class donor) {
+    unsigned n = 0, changed = 0;
+    Method *methods = class_copyMethodList(donor, &n);
+    for (unsigned i = 0; i < n; i++) {
+        SEL sel = method_getName(methods[i]);
+        IMP imp = method_getImplementation(methods[i]);
+        if (!class_getInstanceMethod(target, sel)) {                  // nothing answers: add, as attach() does
+            if (class_addMethod(target, sel, imp, method_getTypeEncoding(methods[i]))) changed++;
+            continue;
+        }
+        Method held = held_method(target, sel);
+        if (!held || method_getImplementation(held) == imp) continue;  // inherited, or already this one
+        if (in_own_image(target, method_getImplementation(held))) continue;
+        method_setImplementation(held, imp);
+        changed++;
+    }
+    free(methods);
+    return changed;
+}
+
 // Attach to the classes named PREFIX + target. The constructor uses the empty prefix; the host test (tests/fake_stack.m)
 // names its stand-ins with a prefix because the host's own Metal is in the process under the real names.
 unsigned metalold_selectors_attach_prefixed(const char *prefix) {
@@ -340,6 +425,15 @@ unsigned metalold_selectors_attach_prefixed(const char *prefix) {
         unsigned added = attach(target, donor);
         total += added;
         os_log_debug(mos_log(), "%{public}s: %u selectors added", name, added);
+    }
+    for (size_t i = 0; i < sizeof stub_targets / sizeof stub_targets[0]; i++) {
+        char name[128];
+        snprintf(name, sizeof name, "%s%s", prefix, stub_targets[i].target);
+        Class target = objc_getClass(name), donor = objc_getClass(stub_targets[i].donor);
+        if (!target || !donor) continue;
+        unsigned changed = replace_stubs(target, donor);
+        total += changed;
+        os_log_debug(mos_log(), "%{public}s: %u wrapper stubs replaced or selectors added", name, changed);
     }
     return total;
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """survey DYLIB LEGACY_RUNTIME TARGET_PROTOCOLS_JSON OUT
 
-Builds survey/survey.m and runs it against the legacy stack of a src/cache/shaders replay runtime
+Builds survey/survey.m and runs it against the legacy stack of a metal/shaders replay runtime
 (LEGACY_RUNTIME/runtime.json) before and after loading DYLIB (release/build/build metalold-selectors), writing
 OUT/survey-before.json, OUT/survey-after.json and OUT/survey.json (inputs and the two summaries). Run with `python3 -I`.
 """
@@ -33,8 +33,8 @@ def build_survey(out):
 
 
 def run_survey(runtime, survey, protocols, out_json, shim=None):
-    """the replay runtime's env (src/cache/shaders/lib/harness.py) loads MetalOld and the driver bundle under Rosetta"""
-    sys.path.insert(0, str(TOP / 'src' / 'cache' / 'shaders' / 'lib'))
+    """the replay runtime's env (metal/shaders/lib/harness.py) loads MetalOld and the driver bundle under Rosetta"""
+    sys.path.insert(0, str(TOP / 'metal' / 'shaders' / 'lib'))
     import harness
     with tempfile.TemporaryDirectory() as cache:      # the harness insists on a MetalOld FS cache folder; nothing compiles here
         env = harness.env(str(runtime), None, cache, out='', keys=False, extra={'RP_SLEEP': '0'})

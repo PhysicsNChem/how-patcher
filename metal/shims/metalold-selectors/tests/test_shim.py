@@ -1,4 +1,4 @@
-"""Host tests for src/shims/metalold-selectors: build the shim, load it into an x86_64 process with stand-in legacy
+"""Host tests for metal/shims/metalold-selectors: build the shim, load it into an x86_64 process with stand-in legacy
 classes (tests/fake_stack.m) and check every answer; check the Mach-O; check the kill switch. Needs Xcode's clang
 and Rosetta (the shim and the stand-ins are x86_64 like the image's Metal clients); skips without them."""
 import os
@@ -33,9 +33,14 @@ class ShimTest(unittest.TestCase):
         cls.artifact = pathlib.Path(cls.tmp.name) / 'metalold-selectors'
         cls.dylib = cls.artifact / 'libmetalold-selectors.dylib'
         cls.fake = pathlib.Path(cls.tmp.name) / 'fake_stack'
+        cls.wrapper = pathlib.Path(cls.tmp.name) / 'fake_wrapper.dylib'
         subprocess.run(['clang', '-arch', 'x86_64', '-fobjc-arc', '-framework', 'Foundation', '-o', str(cls.fake),
                         str(HERE / 'fake_stack.m')], check=True, capture_output=True)
-        subprocess.run(['codesign', '-f', '-s', '-', str(cls.fake)], check=True, capture_output=True)
+        # the wrapper's stubs come from another image than the class, as OCLP's wrapper's do
+        subprocess.run(['clang', '-arch', 'x86_64', '-fobjc-arc', '-dynamiclib', '-framework', 'Foundation', '-o',
+                        str(cls.wrapper), str(HERE / 'fake_wrapper.m')], check=True, capture_output=True)
+        for f in (cls.fake, cls.wrapper):
+            subprocess.run(['codesign', '-f', '-s', '-', str(f)], check=True, capture_output=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -43,7 +48,7 @@ class ShimTest(unittest.TestCase):
 
     def run_fake(self, env=None):
         full = dict(os.environ, **(env or {}))
-        return subprocess.run([str(self.fake), str(self.dylib)], capture_output=True, text=True, env=full)
+        return subprocess.run([str(self.fake), str(self.dylib), str(self.wrapper)], capture_output=True, text=True, env=full)
 
     # The host's own x86_64 Metal is in the test process (Foundation loads it) under the real class names, and its
     # classes cannot be initialized under Rosetta here, so the constructor stays off (METALOLD_SELECTORS=0, which is
@@ -57,8 +62,25 @@ class ShimTest(unittest.TestCase):
         self.assertNotIn('FAIL', p.stdout)
         self.assertGreater(p.stdout.count('\nok '), 30)
 
+    # Swift's `await commandBuffer.completed()` / `.scheduled()` on the legacy stack: OCLP's wrapper answers both
+    # selectors with empty stubs, which never call the block (Weather's precipitation map snapshot never finished).
+    def test_async_waits(self):
+        p = self.run_fake({'METALOLD_SELECTORS': '0'})
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        for line in ('fake wrapper: empty wait stubs installed from its own image',
+                     "command buffer: the wrapper's empty completed-async stub is replaced",
+                     'command buffer: completed-async does not call the block before completion',
+                     'command buffer: completed-async calls the block with the buffer after completion',
+                     'command buffer: completed-async on a completed buffer calls the block',
+                     'command buffer: scheduled-async does not call the block before scheduling',
+                     'command buffer: scheduled-async calls the block with the buffer after scheduling',
+                     'command buffer: each wait calls its block once',
+                     "command buffer: a class's own async waits are kept",
+                     'attach is idempotent'):
+            self.assertIn('\nok ' + line + '\n', '\n' + p.stdout)
+
     @unittest.skipUnless(os.environ.get('METALOLD_SELECTORS_LEGACY_RUNTIME') and os.environ.get('METALOLD_SELECTORS_TARGET_PROTOCOLS'),
-                         'set METALOLD_SELECTORS_LEGACY_RUNTIME (a src/cache/shaders replay runtime) and METALOLD_SELECTORS_TARGET_PROTOCOLS')
+                         'set METALOLD_SELECTORS_LEGACY_RUNTIME (a metal/shaders replay runtime) and METALOLD_SELECTORS_TARGET_PROTOCOLS')
     def test_survey_on_legacy_stack(self):
         import json
         with tempfile.TemporaryDirectory() as tmp:
