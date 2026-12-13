@@ -3,8 +3,13 @@
 // Weather's WeatherMaps loads KTX map textures in ASTC 8x8 (MTLPixelFormatASTC_8x8_LDR) and MetalOld's descriptor
 // validation aborts the process. An ASTC texture is created as RGBA8 (sRGB variants as RGBA8 sRGB) and tagged; data
 // uploaded into it (replaceRegion, blit copyFromBuffer:...toTexture:) is decoded with the system's Apple Texture
-// Encoder (libate, at_encoder_decompress_texels) at upload time. Sampling, mipmap generation and views then work on
-// the RGBA8 texture natively.
+// Encoder (libate, at_encoder_decompress_texels) at upload time. Sampling then works on the RGBA8 texture natively.
+// A view with an ASTC format of the same block size is an RGBA8 view, tagged the same way. Reading back (getBytes, blit
+// copyFromTexture:...toBuffer:) gives ASTC blocks laid out as the caller asked: libate encodes the texels again (4x4
+// and 8x8 only; the blocks are a new encoding of the decoded image, not the bytes uploaded). A readback of another
+// block size is refused and logged, the caller's memory left as it was: RGBA8 rows written into memory sized for
+// blocks would overrun it. Every path in the driver's texture class goes through these: the short replaceRegion and
+// getBytes forms send the long ones (MTLIGAccelTexture, 26B131).
 // -pixelFormat answers the ASTC format the app asked for to callers outside the Metal stack (diag#0055: WeatherMaps
 // uploads a KTX tile only when tile.pixelFormat equals the KTX's ASTC format, else drops it as pixelFormatMismatch), and
 // RGBA8 to Metal, MetalOld, the GPU drivers and our own shims, which work on the RGBA8 texture.
@@ -12,6 +17,7 @@
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import <os/lock.h>
 #import <dlfcn.h>
 #import <mach-o/dyld.h>
@@ -132,6 +138,99 @@ static void hook_pixel_format(Class c) {
     }));
 }
 
+// libate encodes ASTC 4x4 and 8x8 (LDR) only (AppleTextureEncoder.h, at_encoder_compress_texels)
+static BOOL can_encode(AGBAstc *i) { return (i->bw == 4 && i->bh == 4) || (i->bw == 8 && i->bh == 8); }
+
+// Encode `depth` slices of tightly packed RGBA8 texels of `size` into ASTC blocks at dst, with the caller's bytes per
+// row and per image (0: packed). Writes nothing on failure.
+static BOOL encode(AGBAstc *i, const uint8_t *texels, MTLSize size, uint8_t *dst, NSUInteger bpr, NSUInteger bpi) {
+    NSUInteger bx = (size.width + i->bw - 1) / i->bw, by = (size.height + i->bh - 1) / i->bh, row = bx * 16, img = row * by;
+    NSUInteger depth = MAX(size.depth, (NSUInteger)1), inRow = size.width * 4, inImg = inRow * size.height;
+    if (!bpr) bpr = row;
+    if (!bpi) bpi = bpr * by;
+    if (!can_encode(i) || bpr < row || !size.width || !size.height) return NO;
+    uint8_t *blocks = NULL;   // libate wants 16-byte aligned blocks; the caller's rows may also be padded
+    if (posix_memalign((void **)&blocks, 16, img * depth)) return NO;
+    for (NSUInteger z = 0; z < depth; z++) {
+        at_texel_region_t src = { (void *)(texels + z * inImg), { (uint32_t)size.width, (uint32_t)size.height, 1 }, inRow, inImg };
+        at_block_buffer_t out = { blocks + z * img, row, img };
+        float err = at_encoder_compress_texels(i->enc, &src, &out, 1.0f / 1024, at_flags_default);
+        if (err < 0) { astc_log("ASTC encode failed (%d)", (int)err); free(blocks); return NO; }
+    }
+    for (NSUInteger z = 0; z < depth; z++)
+        for (NSUInteger y = 0; y < by; y++) memcpy(dst + z * bpi + y * bpr, blocks + z * img + y * row, row);
+    free(blocks);
+    return YES;
+}
+
+typedef void (*GetBytesIMP)(id, SEL, void *, NSUInteger, NSUInteger, MTLRegion, NSUInteger, NSUInteger);
+static void hook_get_bytes(Class c) {
+    SEL s = @selector(getBytes:bytesPerRow:bytesPerImage:fromRegion:mipmapLevel:slice:);
+    Method m = class_getInstanceMethod(c, s); if (!m) { astc_log("%s lacks getBytes", class_getName(c)); return; }
+    if (ours(method_getImplementation(m))) return;
+    GetBytesIMP orig = (GetBytesIMP)method_getImplementation(m);
+    put_hook(c, m, s, imp_implementationWithBlock(^(id tex, void *bytes, NSUInteger bpr, NSUInteger bpi, MTLRegion r, NSUInteger level,
+                                                    NSUInteger slice) {
+        AGBAstc *i = objc_getAssociatedObject(tex, &astcKey);
+        if (!i || !bytes) { orig(tex, s, bytes, bpr, bpi, r, level, slice); return; }
+        if (!can_encode(i)) {
+            astc_log("getBytes of ASTC %lux%lu: libate cannot encode this block size; the caller's memory is left as it was",
+                     (unsigned long)i->bw, (unsigned long)i->bh);
+            return;
+        }
+        NSUInteger row = r.size.width * 4, img = row * r.size.height;
+        uint8_t *t = malloc(img * MAX(r.size.depth, (NSUInteger)1)); if (!t) return;
+        orig(tex, s, t, row, img, r, level, slice);
+        if (!encode(i, t, r.size, bytes, bpr, bpi)) astc_log("getBytes of ASTC %lux%lu: not encoded", (unsigned long)i->bw, (unsigned long)i->bh);
+        free(t);
+    }));
+}
+
+// A view with an ASTC format of an ASTC texture: the same view in RGBA8 (sRGB as the format asks), tagged with the
+// format. Another block size is not a view Metal allows: nil, logged.
+static id astc_view(id tex, MTLPixelFormat pf, id (^make)(MTLPixelFormat)) {
+    AGBAstc *i = objc_getAssociatedObject(tex, &astcKey), *vi = i && is_astc(pf) ? info_for(pf) : nil;
+    if (!vi) return make(pf);
+    if (vi->bw != i->bw || vi->bh != i->bh) {
+        astc_log("view of an ASTC %lux%lu texture as format %lu: block sizes differ", (unsigned long)i->bw, (unsigned long)i->bh, (unsigned long)pf);
+        return nil;
+    }
+    id v = make(vi->outFormat);
+    if (v) {
+        objc_setAssociatedObject(v, &astcKey, vi, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(v, &formatKey, @(pf), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return v;
+}
+typedef id (*ViewIMP)(id, SEL, MTLPixelFormat) __attribute__((ns_returns_retained));
+typedef id (*ViewRangeIMP)(id, SEL, MTLPixelFormat, MTLTextureType, NSRange, NSRange) __attribute__((ns_returns_retained));
+typedef id (*ViewSwizzleIMP)(id, SEL, MTLPixelFormat, MTLTextureType, NSRange, NSRange, MTLTextureSwizzleChannels) __attribute__((ns_returns_retained));
+static void hook_views(Class c) {
+    SEL s1 = @selector(newTextureViewWithPixelFormat:), s2 = @selector(newTextureViewWithPixelFormat:textureType:levels:slices:),
+        s3 = @selector(newTextureViewWithPixelFormat:textureType:levels:slices:swizzle:);
+    Method m1 = class_getInstanceMethod(c, s1), m2 = class_getInstanceMethod(c, s2), m3 = class_getInstanceMethod(c, s3);
+    if (m1 && !ours(method_getImplementation(m1))) {
+        ViewIMP o = (ViewIMP)method_getImplementation(m1);
+        put_hook(c, m1, s1, imp_implementationWithBlock(^id(id tex, MTLPixelFormat pf) __attribute__((ns_returns_retained)) {
+            return astc_view(tex, pf, ^id(MTLPixelFormat f) { return o(tex, s1, f); });
+        }));
+    }
+    if (m2 && !ours(method_getImplementation(m2))) {
+        ViewRangeIMP o = (ViewRangeIMP)method_getImplementation(m2);
+        put_hook(c, m2, s2, imp_implementationWithBlock(^id(id tex, MTLPixelFormat pf, MTLTextureType type, NSRange levels, NSRange slices)
+                                                         __attribute__((ns_returns_retained)) {
+            return astc_view(tex, pf, ^id(MTLPixelFormat f) { return o(tex, s2, f, type, levels, slices); });
+        }));
+    }
+    if (m3 && !ours(method_getImplementation(m3))) {
+        ViewSwizzleIMP o = (ViewSwizzleIMP)method_getImplementation(m3);
+        put_hook(c, m3, s3, imp_implementationWithBlock(^id(id tex, MTLPixelFormat pf, MTLTextureType type, NSRange levels, NSRange slices,
+                                                            MTLTextureSwizzleChannels sw) __attribute__((ns_returns_retained)) {
+            return astc_view(tex, pf, ^id(MTLPixelFormat f) { return o(tex, s3, f, type, levels, slices, sw); });
+        }));
+    }
+}
+
 typedef void (*ReplaceIMP)(id, SEL, MTLRegion, NSUInteger, NSUInteger, const void *, NSUInteger, NSUInteger);
 static void hook_replace(Class c) {
     SEL s = @selector(replaceRegion:mipmapLevel:slice:withBytes:bytesPerRow:bytesPerImage:);
@@ -155,6 +254,8 @@ static void hook_texture_class(Class c) {
         objc_setAssociatedObject(c, &hookedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         hook_pixel_format(c);
         hook_replace(c);
+        hook_get_bytes(c);
+        hook_views(c);
     }
     os_unfair_lock_unlock(&hook_lock);
 }
@@ -195,6 +296,59 @@ static id<MTLBuffer> decoded_buffer(id enc, id<MTLBuffer> src, NSUInteger off, N
     if (b) [temps addObject:b];
     return b;
 }
+// Blit readback (copyFromTexture:...toBuffer:) of an ASTC texture: the GPU copies the RGBA8 texels into a buffer of
+// ours, and the command buffer's completed handler encodes them into the caller's buffer, before the handlers added
+// after this copy and before waitUntilCompleted returns. Refused (logged, nothing copied) when libate cannot encode the
+// block size, the destination has no CPU contents (private storage), or the encoder gives no command buffer.
+static void readback(id enc, id<MTLTexture> tex, MTLSize size, id<MTLBuffer> dst, NSUInteger off, NSUInteger bpr, NSUInteger bpi,
+                     AGBAstc *i, void (^copy)(id<MTLBuffer> tmp, NSUInteger row, NSUInteger img)) {
+    uint8_t *p = dst.contents;
+    SEL getcb = sel_registerName("commandBuffer");   // MetalOld's -[_MTLCommandEncoder commandBuffer]
+    id<MTLCommandBuffer> cb = [enc respondsToSelector:getcb] ? ((id (*)(id, SEL))objc_msgSend)(enc, getcb) : nil;
+    if (!can_encode(i) || !p || !cb) {
+        astc_log("blit readback of ASTC %lux%lu refused (%s)", (unsigned long)i->bw, (unsigned long)i->bh,
+                 !can_encode(i) ? "libate cannot encode this block size" : !p ? "destination without CPU contents" : "no command buffer");
+        return;
+    }
+    NSUInteger depth = MAX(size.depth, (NSUInteger)1), row = size.width * 4, img = row * size.height;
+    id<MTLBuffer> tmp = [tex.device newBufferWithLength:img * depth options:MTLResourceStorageModeShared];
+    if (!tmp) return;
+    copy(tmp, row, img);
+    [cb addCompletedHandler:^(id<MTLCommandBuffer> b) {
+        if (b.status == MTLCommandBufferStatusCompleted && !encode(i, tmp.contents, size, p + off, bpr, bpi))
+            astc_log("blit readback of ASTC %lux%lu: not encoded", (unsigned long)i->bw, (unsigned long)i->bh);
+        (void)dst;   // keeps the destination alive until the blocks are in it
+    }];
+}
+typedef void (*ToBufferIMP)(id, SEL, id, NSUInteger, NSUInteger, MTLOrigin, MTLSize, id, NSUInteger, NSUInteger, NSUInteger);
+typedef void (*ToBufferOptIMP)(id, SEL, id, NSUInteger, NSUInteger, MTLOrigin, MTLSize, id, NSUInteger, NSUInteger, NSUInteger, MTLBlitOption);
+static void hook_blit_readback(Class c) {
+    SEL s1 = @selector(copyFromTexture:sourceSlice:sourceLevel:sourceOrigin:sourceSize:toBuffer:destinationOffset:destinationBytesPerRow:destinationBytesPerImage:);
+    SEL s2 = @selector(copyFromTexture:sourceSlice:sourceLevel:sourceOrigin:sourceSize:toBuffer:destinationOffset:destinationBytesPerRow:destinationBytesPerImage:options:);
+    Method m1 = class_getInstanceMethod(c, s1), m2 = class_getInstanceMethod(c, s2);
+    if (m1) {
+        __block ToBufferIMP o1 = (ToBufferIMP)method_getImplementation(m1);
+        method_setImplementation(m1, imp_implementationWithBlock(^(id enc, id<MTLTexture> tex, NSUInteger slice, NSUInteger level, MTLOrigin o,
+                                                                  MTLSize size, id<MTLBuffer> buf, NSUInteger off, NSUInteger bpr, NSUInteger bpi) {
+            AGBAstc *i = tex ? objc_getAssociatedObject(tex, &astcKey) : nil;
+            if (!i) { o1(enc, s1, tex, slice, level, o, size, buf, off, bpr, bpi); return; }
+            readback(enc, tex, size, buf, off, bpr, bpi, i, ^(id<MTLBuffer> tmp, NSUInteger row, NSUInteger img) {
+                o1(enc, s1, tex, slice, level, o, size, tmp, 0, row, img); });
+        }));
+    }
+    if (m2) {
+        __block ToBufferOptIMP o2 = (ToBufferOptIMP)method_getImplementation(m2);
+        method_setImplementation(m2, imp_implementationWithBlock(^(id enc, id<MTLTexture> tex, NSUInteger slice, NSUInteger level, MTLOrigin o,
+                                                                  MTLSize size, id<MTLBuffer> buf, NSUInteger off, NSUInteger bpr, NSUInteger bpi,
+                                                                  MTLBlitOption opt) {
+            AGBAstc *i = tex ? objc_getAssociatedObject(tex, &astcKey) : nil;
+            if (!i) { o2(enc, s2, tex, slice, level, o, size, buf, off, bpr, bpi, opt); return; }
+            readback(enc, tex, size, buf, off, bpr, bpi, i, ^(id<MTLBuffer> tmp, NSUInteger row, NSUInteger img) {
+                o2(enc, s2, tex, slice, level, o, size, tmp, 0, row, img, opt); });
+        }));
+    }
+}
+
 static void hook_blit(Class c) {
     SEL s1 = @selector(copyFromBuffer:sourceOffset:sourceBytesPerRow:sourceBytesPerImage:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:);
     SEL s2 = @selector(copyFromBuffer:sourceOffset:sourceBytesPerRow:sourceBytesPerImage:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:options:);
@@ -241,6 +395,6 @@ void agb_astc_install(Class device, Class heap, Class blit, void (*log)(const ch
     if (getenv("AGB_ASTC_DISABLE")) return;
     hook_new_texture(device);
     if (heap) hook_new_texture(heap);
-    if (blit) hook_blit(blit);
+    if (blit) { hook_blit(blit); hook_blit_readback(blit); }
     claim_astc(device);
 }

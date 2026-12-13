@@ -1,6 +1,6 @@
 // probe17.m: ASTC 8x8 textures on the HD 4000 (libargbuf's astc.m: created as RGBA8, decoded at upload). Encodes a
-// test image with libate, uploads it with replaceRegion and with a blit, reads the textures back and compares them to
-// libate's own decode of the same blocks.
+// test image with libate, uploads it with replaceRegion and with a blit, reads the texels in a kernel and compares them
+// to libate's own decode of the same blocks. (getBytes gives ASTC blocks, as on a GPU with ASTC: tests/astc_access_probe.m.)
 // Run: ./probe17 with libargbuf loaded by the driver (or DYLD_INSERT_LIBRARIES=.../libargbuf.dylib)
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
@@ -10,6 +10,12 @@ enum { W = 64, H = 48 };
 int main(void) { @autoreleasepool {
     id<MTLDevice> d = MTLCreateSystemDefaultDevice(); id<MTLCommandQueue> q = [d newCommandQueue];
     void (*install)(void) = dlsym(RTLD_DEFAULT, "agb_install"); if (install) install();
+    NSError *kerr = nil;
+    id<MTLLibrary> lib = [d newLibraryWithSource:@"#include <metal_stdlib>\nusing namespace metal;\n"
+        "kernel void k(texture2d<float, access::read> t [[texture(0)]], device uchar4 *o [[buffer(0)]], uint2 g [[thread_position_in_grid]]) {\n"
+        "  if (g.x < 64 && g.y < 48) o[g.y * 64 + g.x] = uchar4(round(saturate(t.read(g)) * 255.0)); }\n" options:nil error:&kerr];
+    id<MTLComputePipelineState> reader = [d newComputePipelineStateWithFunction:[lib newFunctionWithName:@"k"] error:&kerr];
+    if (!reader) { printf("kernel: %s\n", kerr.localizedDescription.UTF8String); return 1; }
     static uint8_t img[W * H * 4], ref[W * H * 4], got[W * H * 4];
     for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
         uint8_t *p = img + 4 * (y * W + x); p[0] = x * 4; p[1] = y * 5; p[2] = (x ^ y) * 3; p[3] = 255;
@@ -40,9 +46,12 @@ int main(void) { @autoreleasepool {
                      toTexture:t destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, 0, 0)];
             [bl endEncoding];
         }
-        id<MTLBlitCommandEncoder> sy = [cb blitCommandEncoder]; [sy synchronizeResource:t]; [sy endEncoding];
+        id<MTLBuffer> out = [d newBufferWithLength:sizeof got options:MTLResourceStorageModeShared];
+        id<MTLComputeCommandEncoder> ce = [cb computeCommandEncoder];
+        [ce setComputePipelineState:reader]; [ce setTexture:t atIndex:0]; [ce setBuffer:out offset:0 atIndex:0];
+        [ce dispatchThreads:MTLSizeMake(W, H, 1) threadsPerThreadgroup:MTLSizeMake(8, 8, 1)]; [ce endEncoding];
         [cb commit]; [cb waitUntilCompleted];
-        [t getBytes:got bytesPerRow:W * 4 fromRegion:MTLRegionMake2D(0, 0, W, H) mipmapLevel:0];
+        memcpy(got, out.contents, sizeof got);
         int bad = 0; for (int k = 0; k < W * H * 4; k++) bad += got[k] != ref[k];
         printf("%s: %s (%d of %d bytes differ from libate's decode)\n", path ? "blit" : "replaceRegion", bad ? "WRONG" : "CORRECT", bad, W * H * 4);
         fails += bad != 0;

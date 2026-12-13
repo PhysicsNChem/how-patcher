@@ -17,6 +17,7 @@ the MacBookPro9,2 GPU through the real Metal API, with libargbuf loaded by the d
 | top of every slot range (texture slot 127, buffer slot 63), both render stages and compute | `AGB_HANDLE_BASE=90,18`, probe14 bases up to 94,22 | CORRECT |
 | inline structs in argument buffers (constants + texture inside) | probe16 | CORRECT |
 | ASTC textures (created as RGBA8, decoded with libate at upload; replaceRegion and blit) | probe17 | CORRECT |
+| ASTC readback as blocks laid out as asked (`getBytes` both forms, blit into a buffer; 4x4 and 8x8, encoded again by libate), views of the same block size (LDR, sRGB), nil for another block size; readback of other block sizes refused without writing | tests/astc_access_probe | CORRECT |
 
 Apps on the MacBookPro9,2 (27.2.1), with libargbuf loaded by the driver bundle:
 
@@ -264,6 +265,15 @@ like `metalold-selectors`), or injected into a test program (`DYLD_INSERT_LIBRAR
   `pixelFormat` answers the ASTC format to the app and RGBA8 to the Metal stack (Metal, MetalOld, MetalTools, the GPU
   drivers, our shims; by caller address): WeatherMaps uploads a tile only when the texture's format equals the KTX's
   (diag#0055; host model tests/astc_tile_probe.m).
+  Readback gives what the app asked for, ASTC blocks laid out with its bytes per row and image: `getBytes` (slice
+  form; the 4-argument form forwards to it) reads the RGBA8 texels and encodes them again with libate
+  (`at_encoder_compress_texels`, which encodes 4x4 and 8x8 only); a blit `copyFromTexture:...toBuffer:` copies the
+  texels into a buffer of its own and the command buffer's completed handler encodes them into the app's buffer
+  (before the handlers added after the copy, and before `waitUntilCompleted` returns). Readback of another block
+  size is refused and logged, the caller's memory left as it was: before, `getBytes` wrote RGBA8 rows into memory
+  sized for blocks (for 4x4, four times the blocks' size) and the process crashed. A view with an ASTC format of the
+  same block size is the RGBA8 view, tagged; another block size answers nil (tests/astc_access_probe.m, host and
+  laptop).
   The texture-class hooks go on when a class first makes an ASTC texture, once per method and under a lock: a
   class that inherits an already hooked method keeps it (a second hook would decode twice; with the original kept in
   one global, a second install made the upload hook call itself until Weather's stack ran out).
@@ -351,7 +361,7 @@ weak load).
 | probe14 | render stages one at a time (vertex buffer, fragment buffer, vertex texture); run with `AGB_HANDLE_BASE` |
 | probe15 | `probe15 FILE.metal FUNCTION INDEX`: dump MetalOld's reflection of an argument buffer and the encoder size |
 | probe16 | inline struct in an argument buffer (kernels/k17.metal) |
-| probe17 | ASTC 8x8 upload through replaceRegion and blit, compared with libate's decode |
+| probe17 | ASTC 8x8 upload through replaceRegion and blit, texels read in a kernel and compared with libate's decode (every ASTC access path: tests/astc_access_probe) |
 | probe18 | `probe18 [N]`: N textures and render pipelines made and released; prints how many were freed and the footprint change |
 | probe19 | render: AB samplers in fragment (implicit LOD, `level(0)`) and vertex functions, linear and nearest; two ABs; an AB texture with the function's own sampler; the function's own texture with an AB sampler (handles 0 and 1, fragment and vertex, beside a sampler of its own); own-sampler controls at slots 0, 9, 10, 15. A case fails on a wrong or non-finite pixel and on a command buffer that does not complete |
 | webgpu-check.html | Safari: WebGPU compute (storage buffer) and render (uniform bind group), read back and checked; open it from a file |
@@ -370,8 +380,12 @@ weak load).
 5. Argument-buffer contents copied by the CPU or a blit are not seen by the side table.
 6. Cost: every rewritten shader declares the whole ranges (96 textures, 24 buffers, 6 samplers); vertex-shader
    pointer reads pay a 24-way compare chain. Not measured.
-7. ASTC: `getBytes` returns RGBA8, texture views with an ASTC format, ASTC HDR, and buffer-backed/IOSurface ASTC
-   textures are not handled.
+7. ASTC: readback of block sizes other than 4x4 and 8x8 is refused (libate encodes only those); 4x4 and 8x8 readback
+   is a new encoding of the decoded texels, not the bytes uploaded (PSNR 47.7 and 34.8 dB on the probe's image); a
+   blit readback's blocks are written by the completed handler, so a completed handler added before the copy, or a
+   later GPU command in the same command buffer that reads that buffer, sees it without them. ASTC HDR and buffer- or
+   IOSurface-backed ASTC textures are not handled. Which frameworks change course on the YES answer is not surveyed
+   (VFX is the one measured).
 8. Shader caches harvested on an image without this tool, or with an older wrapper, hold binaries compiled without
    it (MetalOld's cache key ignores the compiler): `golden-gate-shader-caches` needs a pack harvested on an image with
    the current wrapper. The 26B131 pack (20261208) was harvested before the `SAMPLER_NUM` fix: any render program in

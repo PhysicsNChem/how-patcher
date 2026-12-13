@@ -3,7 +3,8 @@ ASTC 8x8 tile into its pool texture only when the texture's pixelFormat equals t
 RGBA8, so -pixelFormat must answer the ASTC format to the app (and RGBA8 to the Metal stack). Builds src/device like
 make does, links tests/astc_tile_probe.m against it, runs it under Rosetta with and without AGB_ASTC_REPORT_RGBA8.
 Also: the device class the hooks are installed on answers isASTCPixelFormatsSupported YES (tests/astc_claim_probe.m;
-VFX refuses ASTC images when it is NO, so Weather's sky had no clouds).
+VFX refuses ASTC images when it is NO, so Weather's sky had no clouds), and every way to an ASTC texture's contents gives
+what a GPU with ASTC gives or is refused without touching the caller's memory (tests/astc_access_probe.m).
 Run: python3.14 -I -B -m unittest discover -s metal/shims/argbuf/tests
 """
 import os
@@ -25,7 +26,7 @@ class AstcTile(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         t = Path(cls.tmp.name)
-        lib, cls.probe, cls.claim = t / 'libargbuf.dylib', t / 'astc_tile_probe', t / 'astc_claim_probe'
+        lib, cls.probe, cls.claim, cls.access = t / 'libargbuf.dylib', t / 'astc_tile_probe', t / 'astc_claim_probe', t / 'astc_access_probe'
         subprocess.run(['xcrun', 'clang', *X86, '-fobjc-arc', '-O1', '-Wall', '-Wextra', '-Wno-unused-parameter',
                         '-Wno-protocol', '-Wno-mismatched-parameter-types', '-Wl,-no_warn_inits', '-dynamiclib',
                         str(SRC / 'argbuf.m'), str(SRC / 'astc.m'), str(SRC / 'heap.m'), str(SRC / 'trace.m'), str(SRC / 'argbuf_tramp.s'),
@@ -34,7 +35,9 @@ class AstcTile(unittest.TestCase):
                         '-framework', 'Foundation', '-framework', 'Metal', '-o', str(cls.probe)], check=True)
         subprocess.run(['xcrun', 'clang', *X86, '-fobjc-arc', str(HERE / 'astc_claim_probe.m'), str(lib),
                         '-framework', 'Foundation', '-o', str(cls.claim)], check=True)
-        for f in (lib, cls.probe, cls.claim):
+        subprocess.run(['xcrun', 'clang', *X86, '-fobjc-arc', str(HERE / 'astc_access_probe.m'), str(lib),
+                        '-framework', 'Foundation', '-framework', 'Metal', '-late', '-o', str(cls.access)], check=True)
+        for f in (lib, cls.probe, cls.claim, cls.access):
             subprocess.run(['codesign', '-f', '-s', '-', str(f)], check=True, capture_output=True)
 
     @classmethod
@@ -66,6 +69,25 @@ class AstcTile(unittest.TestCase):
         got = self.run_probe(AGB_ASTC_REPORT_RGBA8='1')
         self.assertEqual(got['R'], f'reported 70 uploaded no texels 0/{ALL}')
         self.assertEqual(got['B'], f'reported 70 uploaded no texels 0/{ALL}')
+
+    def test_access_paths(self):
+        # uploads (replaceRegion, blit), readback (getBytes short and long form, blit into a buffer) as ASTC blocks laid
+        # out as the caller asked, views of the same block size (LDR, sRGB), nil for another block size, and 6x6
+        # readback refused without writing: before, getBytes wrote RGBA8 rows into memory sized for blocks (4x4: four
+        # times the blocks' size, past the end of the caller's buffer)
+        r = subprocess.run([str(self.access)], capture_output=True, text=True, timeout=300,
+                           env={'PATH': os.environ.get('PATH', '/usr/bin:/bin')})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        lines = [l for l in r.stdout.splitlines() if ': ' in l and not l.startswith('device ')]
+        cases = {l.split(': ', 1)[0] for l in lines}
+        for fmt in ('4x4', '8x8'):
+            for case in ('upload, replaceRegion', 'upload, blit', 'getBytes', 'getBytes, padded rows', 'blit readback',
+                         'view, same format', 'view, sRGB', 'view, another block size'):
+                self.assertIn(f'{fmt} {case}', cases)
+        for case in ('6x6 upload, replaceRegion', '6x6 getBytes refused, memory untouched', '6x6 blit readback refused, buffer untouched'):
+            self.assertIn(case, cases)
+        self.assertEqual([l for l in lines if ': CORRECT' not in l], [])
+        self.assertTrue(r.stdout.rstrip().endswith('ALL CORRECT'), r.stdout)
 
     def run_claim(self, **env):
         r = subprocess.run([str(self.claim)], capture_output=True, text=True,
