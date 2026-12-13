@@ -11,3 +11,13 @@ golden-gate System/Library/PrivateFrameworks/VectorKit.framework/Versions/A/Reso
 golden-gate System/Library/PrivateFrameworks/VFX.framework/Versions/A/Resources/default.metallib
 golden-gate System/Library/Frameworks/SceneKit.framework/Versions/A/Resources/default.metallib
 golden-gate System/iOSSupport/System/Library/Frameworks/SceneKit.framework/Versions/A/Resources/default.metallib
+golden-gate System/iOSSupport/System/Library/Frameworks/ARKit.framework/Versions/A/Resources/default.metallib
+golden-gate System/iOSSupport/System/Library/PrivateFrameworks/AvatarKit.framework/Versions/A/Resources/default.metallib
+golden-gate System/iOSSupport/System/Library/PrivateFrameworks/CinematicUtil.framework/Versions/A/Resources/default.metallib
+golden-gate System/iOSSupport/System/Library/PrivateFrameworks/CookingKit.framework/Versions/A/Resources/default.metallib
+golden-gate System/iOSSupport/System/Library/PrivateFrameworks/Portrait.framework/Versions/A/Resources/default.metallib
+golden-gate System/iOSSupport/System/Library/PrivateFrameworks/TSReading.framework/Versions/A/Resources/KeynoteMetalLibrary.metallib
+golden-gate System/iOSSupport/System/Library/PrivateFrameworks/TSReading.framework/Versions/A/Resources/TSDDefaultMetalLibrary.metallib
+golden-gate System/iOSSupport/System/Library/PrivateFrameworks/Tungsten.framework/Versions/A/Resources/default.metallib
+golden-gate System/iOSSupport/System/Library/PrivateFrameworks/VFX.framework/Versions/A/Resources/default.metallib
+golden-gate System/iOSSupport/System/Library/PrivateFrameworks/WeatherUI.framework/Versions/A/Resources/default.metallib

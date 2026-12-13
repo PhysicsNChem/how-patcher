@@ -1542,7 +1542,17 @@
     "payload/System/Library/PrivateFrameworks/VectorKit.framework/Versions/A/Resources/metal_libraries/AlloyCommonLibrary.metallib",
     "payload/System/Library/PrivateFrameworks/VFX.framework/Versions/A/Resources/default.metallib",
     "payload/System/Library/Frameworks/SceneKit.framework/Versions/A/Resources/default.metallib",
-    "payload/System/iOSSupport/System/Library/Frameworks/SceneKit.framework/Versions/A/Resources/default.metallib"
+    "payload/System/iOSSupport/System/Library/Frameworks/SceneKit.framework/Versions/A/Resources/default.metallib",
+    "payload/System/iOSSupport/System/Library/Frameworks/ARKit.framework/Versions/A/Resources/default.metallib",
+    "payload/System/iOSSupport/System/Library/PrivateFrameworks/AvatarKit.framework/Versions/A/Resources/default.metallib",
+    "payload/System/iOSSupport/System/Library/PrivateFrameworks/CinematicUtil.framework/Versions/A/Resources/default.metallib",
+    "payload/System/iOSSupport/System/Library/PrivateFrameworks/CookingKit.framework/Versions/A/Resources/default.metallib",
+    "payload/System/iOSSupport/System/Library/PrivateFrameworks/Portrait.framework/Versions/A/Resources/default.metallib",
+    "payload/System/iOSSupport/System/Library/PrivateFrameworks/TSReading.framework/Versions/A/Resources/KeynoteMetalLibrary.metallib",
+    "payload/System/iOSSupport/System/Library/PrivateFrameworks/TSReading.framework/Versions/A/Resources/TSDDefaultMetalLibrary.metallib",
+    "payload/System/iOSSupport/System/Library/PrivateFrameworks/Tungsten.framework/Versions/A/Resources/default.metallib",
+    "payload/System/iOSSupport/System/Library/PrivateFrameworks/VFX.framework/Versions/A/Resources/default.metallib",
+    "payload/System/iOSSupport/System/Library/PrivateFrameworks/WeatherUI.framework/Versions/A/Resources/default.metallib"
    ],
    "records": [
     "payload/build.json"
