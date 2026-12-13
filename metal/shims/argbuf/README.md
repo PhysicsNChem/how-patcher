@@ -14,6 +14,7 @@ the MacBookPro9,2 GPU through the real Metal API, with libargbuf loaded by the d
 | vertex + fragment argument buffers (device and constant pointers, textures) | probe11, probe14 | CORRECT |
 | samplers in argument buffers, also beside a function's own sampler | probe12 | CORRECT |
 | the same in render functions: fragment (implicit LOD and `level(0)`), vertex, two argument buffers, an argument-buffer texture with the function's own sampler, the function's own texture with an argument-buffer sampler (fragment, vertex, beside a sampler of its own) | probe19 | CORRECT |
+| sampler states through argument-buffer samplers, kernel and fragment, against Metal's definition and the function's own sampler: clamp-to-edge, repeat, mirror-repeat, mirror-clamp-to-edge, clamp-to-zero, the three border colours, pixel coordinates; linear and nearest | probe20 | CORRECT (56 of 56) |
 | top of every slot range (texture slot 127, buffer slot 63), both render stages and compute | `AGB_HANDLE_BASE=90,18`, probe14 bases up to 94,22 | CORRECT |
 | inline structs in argument buffers (constants + texture inside) | probe16 | CORRECT |
 | ASTC textures (created as RGBA8, decoded with libate at upload; replaceRegion and blit) | probe17 | CORRECT |
@@ -364,6 +365,7 @@ weak load).
 | probe17 | ASTC 8x8 upload through replaceRegion and blit, texels read in a kernel and compared with libate's decode (every ASTC access path: tests/astc_access_probe) |
 | probe18 | `probe18 [N]`: N textures and render pipelines made and released; prints how many were freed and the footprint change |
 | probe19 | render: AB samplers in fragment (implicit LOD, `level(0)`) and vertex functions, linear and nearest; two ABs; an AB texture with the function's own sampler; the function's own texture with an AB sampler (handles 0 and 1, fragment and vertex, beside a sampler of its own); own-sampler controls at slots 0, 9, 10, 15. A case fails on a wrong or non-finite pixel and on a command buffer that does not complete |
+| probe20 | `probe20 STATE` (one state per process: 6 sampler handles): sampler states through argument-buffer samplers vs the function's own sampler and Metal's definition, kernel and fragment; `probe20` lists the states |
 | webgpu-check.html | Safari: WebGPU compute (storage buffer) and render (uniform bind group), read back and checked; open it from a file |
 
 ## Open problems
@@ -374,7 +376,9 @@ weak load).
    and icbe_wrap, see Build and test).
 2. Handle collisions: two instances of the same layout bound in one draw share handles. Arrays of argument buffers
    are encoded but not bound per element (VFX does not use them).
-3. Samplers share Metal slots 10..15 with clients (Gen7 has no spare sampler slots).
+3. Samplers share Metal slots 10..15 with clients (Gen7 has no spare sampler slots). A process has 6 sampler
+   handles, one per distinct sampler state object stored in an argument buffer, never released: a 7th object gets
+   handle 0 (the first object's state), logged "out of sampler handles" (none in Weather, 2026-12-13).
 4. Writable AB textures (`STORE_UAV_TYPED_L u[r]`) and device-pointer stores in graphics are not rewritten.
    `LD_UAV_TYPED` reads are rewritten as 2D (correct for every kind measured).
 5. Argument-buffer contents copied by the CPU or a blit are not seen by the side table.
