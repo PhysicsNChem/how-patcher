@@ -365,8 +365,10 @@ weak load).
    pointer reads pay a 24-way compare chain. Not measured.
 7. ASTC: `getBytes` returns RGBA8, texture views with an ASTC format, ASTC HDR, and buffer-backed/IOSurface ASTC
    textures are not handled.
-8. Shader caches harvested on an image without this tool hold binaries compiled without the wrapper (MetalOld's
-   cache key ignores the compiler): `golden-gate-shader-caches` needs a pack harvested on an image with it.
+8. Shader caches harvested on an image without this tool, or with an older wrapper, hold binaries compiled without
+   it (MetalOld's cache key ignores the compiler): `golden-gate-shader-caches` needs a pack harvested on an image with
+   the current wrapper. The 26B131 pack (20261208) was harvested before the `SAMPLER_NUM` fix: any render program in
+   it that samples through an argument-buffer sampler is the old binary, served as long as the cache entry is there.
 
 ## Files
 
