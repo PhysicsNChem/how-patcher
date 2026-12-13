@@ -1006,7 +1006,17 @@
         "System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_x86_64.map",
         "System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/hao-cache-provider",
         "System/Volumes/Preboot/Cryptexes/Rosetta/System/Library/dyld",
+        "System/iOSSupport/System/Library/Frameworks/ARKit.framework/Versions/A/Resources/default.metallib",
         "System/iOSSupport/System/Library/Frameworks/SceneKit.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/AvatarKit.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/CinematicUtil.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/CookingKit.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/Portrait.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/TSReading.framework/Versions/A/Resources/KeynoteMetalLibrary.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/TSReading.framework/Versions/A/Resources/TSDDefaultMetalLibrary.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/Tungsten.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/VFX.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/WeatherUI.framework/Versions/A/Resources/default.metallib",
         "private/etc/rc.server",
         "private/var/db/com.apple.xpc.launchd/disabled.plist",
         "private/var/db/hao/deltas",
@@ -1061,7 +1071,7 @@
         "usr/local/bin",
         "usr/local/bin/hao"
       ],
-      "plan_digest": "0c45139c0820391b1a4ff0f82ef9454d2b87ab4211530138764a8bbc3d5f7fb4"
+      "plan_digest": "fe9e601ae12e1b4c4449dd9a9a9ae92cdf543ea1dbe96d726aeeb6a1cb4b982a"
     },
     {
       "name": "generic-26B131",
@@ -1734,7 +1744,17 @@
         "System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_x86_64.map",
         "System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/hao-cache-provider",
         "System/Volumes/Preboot/Cryptexes/Rosetta/System/Library/dyld",
+        "System/iOSSupport/System/Library/Frameworks/ARKit.framework/Versions/A/Resources/default.metallib",
         "System/iOSSupport/System/Library/Frameworks/SceneKit.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/AvatarKit.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/CinematicUtil.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/CookingKit.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/Portrait.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/TSReading.framework/Versions/A/Resources/KeynoteMetalLibrary.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/TSReading.framework/Versions/A/Resources/TSDDefaultMetalLibrary.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/Tungsten.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/VFX.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/WeatherUI.framework/Versions/A/Resources/default.metallib",
         "private/etc/rc.server",
         "private/var/db/com.apple.xpc.launchd/disabled.plist",
         "private/var/db/hao/deltas",
@@ -1784,7 +1804,7 @@
         "usr/local/bin",
         "usr/local/bin/hao"
       ],
-      "plan_digest": "63bf7b65d11e9d6cf0ecdc60eaff822247041713b0ed3fde8ec8a22bb004a5e5"
+      "plan_digest": "eed0784a61501796db604bf4461bf1186651b3801ec0313a3fa06408af140c6f"
     },
     {
       "name": "mbp92-26B131-dev-ssh-alpha-v0.1.0",
@@ -2182,7 +2202,17 @@
         "System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_x86_64.05",
         "System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_x86_64.06",
         "System/Volumes/Preboot/Cryptexes/Rosetta/System/Library/dyld",
+        "System/iOSSupport/System/Library/Frameworks/ARKit.framework/Versions/A/Resources/default.metallib",
         "System/iOSSupport/System/Library/Frameworks/SceneKit.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/AvatarKit.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/CinematicUtil.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/CookingKit.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/Portrait.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/TSReading.framework/Versions/A/Resources/KeynoteMetalLibrary.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/TSReading.framework/Versions/A/Resources/TSDDefaultMetalLibrary.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/Tungsten.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/VFX.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/WeatherUI.framework/Versions/A/Resources/default.metallib",
         "private/etc/rc.server",
         "private/var/db/com.apple.xpc.launchd/disabled.plist",
         "private/var/db/hao/deltas",
@@ -2236,7 +2266,7 @@
         "usr/local/bin",
         "usr/local/bin/hao"
       ],
-      "plan_digest": "5c4d1afb69b4701dc6d8675a762b480ede32f1159ceac81354802e90d6ef9f6e"
+      "plan_digest": "ca5c968be938ab005754e79fad1d680a27f4061fc6ef09c044b81d92d35c6bf6"
     },
     {
       "name": "mbp92-26B131",
@@ -2620,7 +2650,17 @@
         "System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_x86_64.05",
         "System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_x86_64.06",
         "System/Volumes/Preboot/Cryptexes/Rosetta/System/Library/dyld",
+        "System/iOSSupport/System/Library/Frameworks/ARKit.framework/Versions/A/Resources/default.metallib",
         "System/iOSSupport/System/Library/Frameworks/SceneKit.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/AvatarKit.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/CinematicUtil.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/CookingKit.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/Portrait.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/TSReading.framework/Versions/A/Resources/KeynoteMetalLibrary.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/TSReading.framework/Versions/A/Resources/TSDDefaultMetalLibrary.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/Tungsten.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/VFX.framework/Versions/A/Resources/default.metallib",
+        "System/iOSSupport/System/Library/PrivateFrameworks/WeatherUI.framework/Versions/A/Resources/default.metallib",
         "private/etc/rc.server",
         "private/var/db/com.apple.xpc.launchd/disabled.plist",
         "private/var/db/hao/deltas",
@@ -2669,7 +2709,7 @@
         "usr/local/bin",
         "usr/local/bin/hao"
       ],
-      "plan_digest": "88fe6069f8e5113d2455d2cc968005f4dc673eb370754a5cc3a77c366fb33594"
+      "plan_digest": "f778dfe94aa371ec9275d76ad60bdc3e8e99c2cef99b2bf171ca9bd42f4d3d4c"
     }
   ],
   "recovery": [
