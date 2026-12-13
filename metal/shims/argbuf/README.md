@@ -378,8 +378,10 @@ weak load).
 2. Handle collisions: two instances of the same layout bound in one draw share handles. Arrays of argument buffers
    are encoded but not bound per element (VFX does not use them).
 3. Samplers share Metal slots 10..15 with clients (Gen7 has no spare sampler slots). A process has 6 sampler
-   handles, one per distinct sampler state object stored in an argument buffer, never released: a 7th object gets
-   handle 0 (the first object's state), logged "out of sampler handles" (none in Weather, 2026-12-13).
+   handles, one per distinct sampler state object stored in an argument buffer, never released. A 7th object gets
+   handle 0, logged "out of sampler handles" (none in Weather, 2026-12-13), and is bound at handle 0's slot like the
+   first object: a draw that uses only one of the two samples with that one's state, a draw that uses both samples
+   both with the state of whichever was bound last. Handles are per process, not per draw; no probe covers it yet.
 4. Writable AB textures (`STORE_UAV_TYPED_L u[r]`) and device-pointer stores in graphics are not rewritten.
    `LD_UAV_TYPED` reads are rewritten as 2D (correct for every kind measured).
 5. Argument-buffer contents copied by the CPU or a blit are not seen by the side table.
