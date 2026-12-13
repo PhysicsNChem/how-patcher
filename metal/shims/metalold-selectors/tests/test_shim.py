@@ -33,13 +33,18 @@ class ShimTest(unittest.TestCase):
         cls.artifact = pathlib.Path(cls.tmp.name) / 'metalold-selectors'
         cls.dylib = cls.artifact / 'libmetalold-selectors.dylib'
         cls.fake = pathlib.Path(cls.tmp.name) / 'fake_stack'
-        cls.wrapper = pathlib.Path(cls.tmp.name) / 'fake_wrapper.dylib'
-        subprocess.run(['clang', '-arch', 'x86_64', '-fobjc-arc', '-framework', 'Foundation', '-o', str(cls.fake),
-                        str(HERE / 'fake_stack.m')], check=True, capture_output=True)
-        # the wrapper's stubs come from another image than the class, as OCLP's wrapper's do
-        subprocess.run(['clang', '-arch', 'x86_64', '-fobjc-arc', '-dynamiclib', '-framework', 'Foundation', '-o',
-                        str(cls.wrapper), str(HERE / 'fake_wrapper.m')], check=True, capture_output=True)
-        for f in (cls.fake, cls.wrapper):
+        # as in Metal.framework/Versions/A on the image: MetalOld.dylib (the command buffer stand-ins) and, beside it,
+        # Metal (the wrapper, whose stubs come from its own image); another image implements waits of its own
+        legacy = pathlib.Path(cls.tmp.name) / 'legacy'
+        legacy.mkdir()
+        metalold, cls.wrapper = legacy / 'MetalOld.dylib', legacy / 'Metal'
+        cls.external = pathlib.Path(cls.tmp.name) / 'fake_external.dylib'
+        cc = ['clang', '-arch', 'x86_64', '-fobjc-arc', '-framework', 'Foundation']
+        for out, src in ((metalold, 'fake_metalold.m'), (cls.wrapper, 'fake_wrapper.m'), (cls.external, 'fake_external.m')):
+            subprocess.run(cc + ['-dynamiclib', '-install_name', str(out), '-o', str(out), str(HERE / src)],
+                           check=True, capture_output=True)
+        subprocess.run(cc + ['-o', str(cls.fake), str(HERE / 'fake_stack.m'), str(metalold)], check=True, capture_output=True)
+        for f in (cls.fake, metalold, cls.wrapper, cls.external):
             subprocess.run(['codesign', '-f', '-s', '-', str(f)], check=True, capture_output=True)
 
     @classmethod
@@ -48,7 +53,8 @@ class ShimTest(unittest.TestCase):
 
     def run_fake(self, env=None):
         full = dict(os.environ, **(env or {}))
-        return subprocess.run([str(self.fake), str(self.dylib), str(self.wrapper)], capture_output=True, text=True, env=full)
+        return subprocess.run([str(self.fake), str(self.dylib), str(self.wrapper), str(self.external)], capture_output=True,
+                              text=True, env=full, timeout=120)
 
     # The host's own x86_64 Metal is in the test process (Foundation loads it) under the real class names, and its
     # classes cannot be initialized under Rosetta here, so the constructor stays off (METALOLD_SELECTORS=0, which is
@@ -76,6 +82,10 @@ class ShimTest(unittest.TestCase):
                      'command buffer: scheduled-async calls the block with the buffer after scheduling',
                      'command buffer: each wait calls its block once',
                      "command buffer: a class's own async waits are kept",
+                     "command buffer: another image's async waits are kept",
+                     'command buffer: 200 pending waits leave the global queues their workers',
+                     'command buffer: no block of a pending wait runs before completion',
+                     'command buffer: after delayed completion each of 200 waits calls its block once, with its buffer',
                      'attach is idempotent'):
             self.assertIn('\nok ' + line + '\n', '\n' + p.stdout)
 

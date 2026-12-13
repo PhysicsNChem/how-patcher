@@ -7,7 +7,8 @@
 //   - a method is added only when the class, with its superclasses, does not answer the selector (never an override);
 //   - the one exception, `stub_targets`: a selector OCLP's Metal wrapper answers with an empty category method that
 //     breaks its caller (a completion block never called) gets a working method in place of that stub, and only
-//     where the method the class holds has its code outside the class's own image; a class's own method is kept;
+//     where the method a MetalOld class holds has its code in the wrapper (the Metal beside MetalOld.dylib); a
+//     class's own method, and one from any other image, is kept;
 //   - a capability query answers NO, a factory for an object kind this stack has answers nil (with an NSError where
 //     the call takes one), a renamed selector forwards to its pre-rename name, a residency-set call is a no-op (the
 //     device never hands out a residency set), a dynamic-attribute-stride encoder call forwards to the static variant
@@ -19,6 +20,8 @@
 #import <objc/message.h>
 #include <dispatch/dispatch.h>
 #include <dlfcn.h>
+#include <limits.h>
+#include <stdlib.h>
 #include <os/log.h>
 
 typedef struct { NSUInteger width, height, depth; } MOSSize;       // MTLSize
@@ -197,25 +200,26 @@ static const void *MOSWritableHeapsKey = &MOSWritableHeapsKey;
 // if they have, else from its completion path. MetalOld 306 predates both selectors, and OCLP's wrapper answers them
 // with empty methods, so the block is never called and the awaiting task never resumes. MetalOld's
 // waitUntilCompleted and waitUntilScheduled return exactly when those handlers have run (also when the wait starts
-// before the commit), so the block is called after that wait, on a global queue: Metal 27's order, at the cost of
-// one blocked worker per pending await.
-@interface MOSCommandBufferWaits : NSObject @end
-@implementation MOSCommandBufferWaits
-- (void)__waitUntilCompletedAsync:(void (^)(id))block {
-    if (!block) return;
-    id buffer = self;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        [(id<MOSLegacy>)buffer waitUntilCompleted];
+// before the commit), so the block is called after that wait: Metal 27's order, at the cost of one blocked thread
+// per pending await. MetalOld offers no other signal of it: a completed handler cannot be added after the commit.
+// The wait runs on a serial queue of its own, which GCD serves from its overcommit threads, not on a global queue:
+// the global queues' workers are few (about 64 in all) and shared with the app, so a few dozen pending awaits there
+// would leave the app's own global-queue work, and any completion path that needs a worker, no thread.
+static void wait_then_call(id buffer, SEL wait, void (^block)(id)) {
+    dispatch_queue_attr_t attr = dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0);
+    dispatch_queue_t queue = dispatch_queue_create("metalold-selectors.command-buffer-wait", attr);
+    dispatch_async(queue, ^{
+        ((void (*)(id, SEL))objc_msgSend)(buffer, wait);
         block(buffer);
     });
 }
+@interface MOSCommandBufferWaits : NSObject @end
+@implementation MOSCommandBufferWaits
+- (void)__waitUntilCompletedAsync:(void (^)(id))block {
+    if (block) wait_then_call(self, @selector(waitUntilCompleted), block);
+}
 - (void)__waitUntilScheduledAsync:(void (^)(id))block {
-    if (!block) return;
-    id buffer = self;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        [(id<MOSLegacy>)buffer waitUntilScheduled];
-        block(buffer);
-    });
+    if (block) wait_then_call(self, @selector(waitUntilScheduled), block);
 }
 @end
 
@@ -367,10 +371,11 @@ static unsigned attach(Class target, Class donor) {
 // OCLP's wrapper (the Metal framework in front of MetalOld) adds empty methods to MetalOld's classes by category. For
 // most the empty answer is the honest one (nil or 0 for a feature this stack lacks), and attach() keeps them. For
 // these donors' selectors it is not: the caller waits for a block the stub never calls. Each donor method is added
-// where nothing answers, as attach() does, and replaces the method the class holds only when that method's code lies
-// outside the class's own image (a category from another image: on the legacy stack, the wrapper's stub). A class
-// that implements the selector itself, as Metal 27's _MTLCommandBuffer does, keeps its own; so does a class that
-// inherits one.
+// where nothing answers, as attach() does, and replaces the method the class holds only when the class is MetalOld's
+// and that method's code lies in the wrapper: the image Metal beside MetalOld.dylib (Metal.framework/Versions/A; the
+// wrapper's -[_MTLCommandBuffer(Stub) __waitUntilCompletedAsync:]). A class that implements the selector itself, as
+// Metal 27's _MTLCommandBuffer does, keeps its own; so does a class that inherits one, and a method any other image
+// put on a MetalOld class (a capture or validation layer).
 static const struct { const char *target; const char *donor; } stub_targets[] = {
     {"_MTLCommandBuffer", "MOSCommandBufferWaits"},
 };
@@ -385,12 +390,23 @@ static Method held_method(Class cls, SEL sel) {
     return found;
 }
 
-// Whether IMP's code lies in the image that defines CLS. Unknown counts as yes, so nothing is replaced on a guess.
-static BOOL in_own_image(Class cls, IMP imp) {
+static BOOL same_file(const char *a, const char *b) {
+    if (strcmp(a, b) == 0) return YES;
+    char ra[PATH_MAX], rb[PATH_MAX];
+    return realpath(a, ra) && realpath(b, rb) && strcmp(ra, rb) == 0;
+}
+
+// Whether CLS is defined by MetalOld.dylib and IMP's code lies in the wrapper beside it, the image Metal in the same
+// folder. Unknown counts as no, so nothing is replaced on a guess.
+static BOOL in_legacy_wrapper(Class cls, IMP imp) {
     Dl_info info;
     const char *own = class_getImageName(cls);
-    if (!own || !dladdr((const void *)imp, &info) || !info.dli_fname) return YES;
-    return strcmp(own, info.dli_fname) == 0;
+    if (!own || !dladdr((const void *)imp, &info) || !info.dli_fname) return NO;
+    const char *slash = strrchr(own, '/');
+    if (!slash || strcmp(slash + 1, "MetalOld.dylib") != 0) return NO;
+    char wrapper[PATH_MAX];
+    int n = snprintf(wrapper, sizeof wrapper, "%.*sMetal", (int)(slash + 1 - own), own);
+    return n > 0 && n < (int)sizeof wrapper && same_file(wrapper, info.dli_fname);
 }
 
 static unsigned replace_stubs(Class target, Class donor) {
@@ -405,7 +421,7 @@ static unsigned replace_stubs(Class target, Class donor) {
         }
         Method held = held_method(target, sel);
         if (!held || method_getImplementation(held) == imp) continue;  // inherited, or already this one
-        if (in_own_image(target, method_getImplementation(held))) continue;
+        if (!in_legacy_wrapper(target, method_getImplementation(held))) continue;
         method_setImplementation(held, imp);
         changed++;
     }

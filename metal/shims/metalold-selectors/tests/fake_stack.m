@@ -1,13 +1,16 @@
 // fake_stack: stand-ins for the legacy Metal classes the shim attaches to (named Fake + the real name: the host's own
 // Metal holds the real names in this process), with the MetalOld 306 selectors the shim forwards to.
-// usage: fake_stack LIBMETALOLD_SELECTORS_DYLIB FAKE_WRAPPER_DYLIB -> prints "ok NAME" / "FAIL NAME: why" lines, exit
-// 1 on any FAIL. FAKE_WRAPPER_DYLIB (tests/fake_wrapper.m) adds the wrapper's empty stubs from another image.
+// usage: fake_stack LIBMETALOLD_SELECTORS_DYLIB FAKE_WRAPPER FAKE_EXTERNAL_DYLIB -> prints "ok NAME" / "FAIL NAME: why"
+// lines, exit 1 on any FAIL. The command buffer stand-ins are in the MetalOld.dylib it links (tests/fake_metalold.m);
+// FAKE_WRAPPER (tests/fake_wrapper.m, the file Metal beside that MetalOld.dylib) adds the wrapper's empty stubs from its
+// own image; FAKE_EXTERNAL_DYLIB (tests/fake_external.m) implements the waits from an image that is not the wrapper.
 // Built x86_64 like the dylib (tests/test_shim.py), run under Rosetta.
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
 #include <dlfcn.h>
 #include <stdio.h>
+#import "fake_metalold.h"
 
 typedef struct { NSUInteger width, height, depth; } FSize;
 typedef struct { uint64_t _impl; } FResourceID;
@@ -40,22 +43,6 @@ static int failures = 0;
 
 @interface Fake_MTLCommandQueue : NSObject @end
 @implementation Fake_MTLCommandQueue @end
-
-// MetalOld's command buffer: waitUntilScheduled / waitUntilCompleted return once the scheduled (completed) handlers
-// have run; -schedule and -complete play the driver's completion path
-@interface Fake_MTLCommandBuffer : NSObject
-@property uint64_t signalled;
-- (void)schedule;
-- (void)complete;
-@end
-@implementation Fake_MTLCommandBuffer { NSCondition *_cond; BOOL _scheduledDone, _completedDone; }
-- (instancetype)init { if ((self = [super init])) _cond = [NSCondition new]; return self; }
-- (void)encodeSignalEvent:(id)event value:(uint64_t)value { (void)event; self.signalled = value; }
-- (void)waitUntilScheduled { [_cond lock]; while (!_scheduledDone) [_cond wait]; [_cond unlock]; }
-- (void)waitUntilCompleted { [_cond lock]; while (!_completedDone) [_cond wait]; [_cond unlock]; }
-- (void)schedule { [_cond lock]; _scheduledDone = YES; [_cond broadcast]; [_cond unlock]; }
-- (void)complete { [_cond lock]; _scheduledDone = _completedDone = YES; [_cond broadcast]; [_cond unlock]; }
-@end
 
 // a command buffer class that implements the async waits in its own image, as Metal 27's _MTLCommandBuffer does
 @interface Native_MTLCommandBuffer : NSObject
@@ -105,7 +92,8 @@ static dispatch_time_t in_seconds(double s) { return dispatch_time(DISPATCH_TIME
 #define SEND(ret, obj, sel, ...) ((ret (*)(id, SEL, ...))objc_msgSend)(obj, sel_registerName(sel), ##__VA_ARGS__)
 
 int main(int argc, char **argv) { @autoreleasepool {
-    if (argc < 3) { fprintf(stderr, "usage: fake_stack DYLIB FAKE_WRAPPER_DYLIB\n"); return 2; }
+    if (argc < 4) { fprintf(stderr, "usage: fake_stack DYLIB FAKE_WRAPPER FAKE_EXTERNAL_DYLIB\n"); return 2; }
+    setvbuf(stdout, NULL, _IONBF, 0);   // every line reaches the test, also before a crash
     unsigned before = 0;
     Method *m = class_copyMethodList([Fake_MTLDevice class], &before);
     free(m);
@@ -113,6 +101,12 @@ int main(int argc, char **argv) { @autoreleasepool {
     if (!dlopen(argv[2], RTLD_NOW)) { fprintf(stderr, "dlopen: %s\n", dlerror()); return 1; }
     int (*install)(const char *) = dlsym(RTLD_DEFAULT, "fake_wrapper_install");
     CHECK("fake wrapper: empty wait stubs installed from its own image", install && install("Fake_MTLCommandBuffer") == 2, "");
+    // an image that is not the wrapper implements the waits on another MetalOld class (a capture or validation layer)
+    void *external = dlopen(argv[3], RTLD_NOW);
+    if (!external) { fprintf(stderr, "dlopen: %s\n", dlerror()); return 1; }
+    int (*install_external)(const char *) = dlsym(external, "fake_external_install");
+    int (*external_calls)(void) = dlsym(external, "fake_external_calls");
+    CHECK("fake external: waits implemented from another image", install_external && external_calls && install_external("Ext_MTLCommandBuffer") == 2, "");
     IMP stub = method_getImplementation(class_getInstanceMethod([Fake_MTLCommandBuffer class], sel_registerName("__waitUntilCompletedAsync:")));
     if (!dlopen(argv[1], RTLD_NOW)) { fprintf(stderr, "dlopen: %s\n", dlerror()); return 1; }
     unsigned (*attach)(const char *) = dlsym(RTLD_DEFAULT, "metalold_selectors_attach_prefixed");
@@ -197,6 +191,50 @@ int main(int argc, char **argv) { @autoreleasepool {
     SEND(void, native, "__waitUntilCompletedAsync:", record);
     SEND(void, native, "__waitUntilScheduledAsync:", record);
     CHECK("command buffer: a class's own async waits are kept", native.ownCalls == 2 && waited == native, "ownCalls=%d", native.ownCalls);
+    // an implementation from an image other than the wrapper is kept, even on a MetalOld class
+    attach("Ext");
+    Ext_MTLCommandBuffer *ext = [Ext_MTLCommandBuffer new];
+    waited = nil;
+    SEND(void, ext, "__waitUntilCompletedAsync:", record);
+    SEND(void, ext, "__waitUntilScheduledAsync:", record);
+    CHECK("command buffer: another image's async waits are kept", external_calls() == 2 && waited == ext, "external calls=%d", external_calls());
+
+    // Many pending waits with delayed completion (a Swift app awaiting many command buffers at once). Each wait holds a
+    // thread until its buffer completes; those threads must not be the global queues' workers, which are few (about 64
+    // in all), so that the app's own global-queue work, and a completion path that needs a worker, still run.
+    enum { NWAIT = 200 };
+    NSMutableArray<Fake_MTLCommandBuffer *> *many = [NSMutableArray array];
+    int *got = calloc(NWAIT, sizeof *got);
+    __block int finished = 0;
+    dispatch_semaphore_t all = dispatch_semaphore_create(0);
+    for (int i = 0; i < NWAIT; i++) {
+        Fake_MTLCommandBuffer *b = [Fake_MTLCommandBuffer new];
+        [many addObject:b];
+        SEND(void, b, "__waitUntilCompletedAsync:", ^(id buffer) {
+            if (buffer == b) __atomic_add_fetch(&got[i], 1, __ATOMIC_RELAXED);
+            if (__atomic_add_fetch(&finished, 1, __ATOMIC_RELAXED) == NWAIT) dispatch_semaphore_signal(all);
+        });
+    }
+    usleep(200000);   // let the waits start
+    BOOL served = YES;
+    for (int k = 0; k < 3 && served; k++) {
+        static const qos_class_t qos[3] = { QOS_CLASS_USER_INITIATED, QOS_CLASS_DEFAULT, QOS_CLASS_UTILITY };
+        dispatch_semaphore_t ran_global = dispatch_semaphore_create(0);
+        dispatch_async(dispatch_get_global_queue(qos[k], 0), ^{ dispatch_semaphore_signal(ran_global); });
+        served = dispatch_semaphore_wait(ran_global, in_seconds(5)) == 0;
+        if (!served) printf("  global queue of QoS %#x: no worker within 5 s\n", (unsigned)qos[k]);
+    }
+    CHECK("command buffer: 200 pending waits leave the global queues their workers", served, "the app's global-queue work did not run");
+    CHECK("command buffer: no block of a pending wait runs before completion", __atomic_load_n(&finished, __ATOMIC_RELAXED) == 0, "finished=%d", finished);
+    for (int i = NWAIT - 1; i >= 0; i--) {   // completed in reverse order, a few at a time
+        [many[i] complete];
+        if (i % 20 == 0) usleep(20000);
+    }
+    BOOL done200 = dispatch_semaphore_wait(all, in_seconds(30)) == 0;
+    int once = 0;
+    for (int i = 0; i < NWAIT; i++) once += got[i] == 1;
+    CHECK("command buffer: after delayed completion each of 200 waits calls its block once, with its buffer", done200 && once == NWAIT, "finished=%d once=%d", finished, once);
+    free(got);
 
     FakeMTLIGAccelRenderCommandEncoder *enc = [FakeMTLIGAccelRenderCommandEncoder new];
     SEND(void, enc, "setVertexBuffer:offset:attributeStride:atIndex:", @"b", (NSUInteger)64, NSUIntegerMax, (NSUInteger)3);

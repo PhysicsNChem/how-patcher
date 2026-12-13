@@ -103,14 +103,21 @@ the completed (scheduled) handlers have run: at once if they have, else from its
 completion path. `MOSCommandBufferWaits` calls it after MetalOld's
 `waitUntilCompleted` (`waitUntilScheduled`). These return exactly when those handlers
 have run (`_completedCallbacksDone`, `_scheduledCallbacksDone`), also when the wait
-starts before the commit. The block runs on a global queue (user-initiated), one
-blocked worker per pending await. Testing `status` instead would be early, because
-MetalOld sets the status before it runs the handlers. For each of these selectors the
-donor method is added where nothing answers. It replaces the method the class itself
-holds only when that method's code lies outside the class's own image (`dladdr` of the
-IMP against `class_getImageName`): a category from another image, which on this stack
-is the wrapper's stub. A class that implements the selector itself, as Metal 27's
-`_MTLCommandBuffer` does, keeps its own, and so does a class that inherits one. Of the
+starts before the commit. Testing `status` instead would be early, because MetalOld
+sets the status before it runs the handlers, and MetalOld gives no other signal: a
+completed handler cannot be added after the commit. So each pending await holds one
+thread in that wait. It runs on a serial queue of its own (user-initiated), which GCD
+serves from its overcommit threads: on a global queue, whose workers are few (about 64)
+and shared with the app, 200 pending awaits left the app's own global-queue work with
+no thread for 5 s and more (tests). For each of these selectors the donor method is
+added where nothing answers. It replaces the method a MetalOld class itself holds only
+when that method's code lies in the wrapper: the image `Metal` in the folder of the
+class's image `MetalOld.dylib` (`dladdr` of the IMP against `class_getImageName`; on the
+image both are `Metal.framework/Versions/A` in the shared cache, and the stub is
+`-[_MTLCommandBuffer(Stub) __waitUntilCompletedAsync:]`). A class that implements the
+selector itself, as Metal 27's `_MTLCommandBuffer` does, keeps its own, so does a class
+that inherits one, and so does a method another image put on a MetalOld class (a
+capture or validation layer). Of the
 wrapper's other stubs, the ones that take a completion block are `MTLCompiler`'s and
 `_MTLDevice`'s `...compilerTask:completionHandler:` methods. These are Metal 4 compiler
 SPI, not among the selectors libswiftMetal sends, and MetalOld makes no Metal 4
@@ -134,10 +141,15 @@ which is why the call-site pass exists.
 the Metal 306 selectors the shim forwards to), runs them under Rosetta with the
 constructor off and the prefixed attach, and checks 43 answers (NO, nil with error,
 forwarded arguments, no-ops, stret, round trips, no override), idempotence and the
-kill switch. The async waits run against `tests/fake_wrapper.m`, a dylib that adds
-empty wait stubs from its own image as the wrapper does. The checks: the stub is
-replaced, no block runs before completion (or scheduling), the block runs once with the
-buffer after it (also on a buffer already complete), and a class's own waits are kept.
+kill switch. The async waits run against stand-ins laid out as on the image: the
+command buffer classes in a dylib named `MetalOld.dylib` (`tests/fake_metalold.m`) and,
+beside it, `tests/fake_wrapper.m` built as `Metal`, which adds empty wait stubs from its
+own image as the wrapper does; `tests/fake_external.m`, elsewhere, implements the waits
+on another MetalOld class. The checks: the stub is replaced, no block runs before
+completion (or scheduling), the block runs once with the buffer after it (also on a
+buffer already complete), a class's own waits are kept, another image's waits are kept,
+and with 200 pending waits the global queues still run the app's work, and after
+completion in reverse order each block runs once with its buffer.
 It also checks the Mach-O (x86_64 dylib, install name, no Metal link, ad hoc
 signature), `build.json`, and `parse_protocols.py` on a sample. With
 `METALOLD_SELECTORS_LEGACY_RUNTIME` and `METALOLD_SELECTORS_TARGET_PROTOCOLS` set, it
@@ -175,3 +187,4 @@ legacy runtime environment.
 
 - r3 2026-11-10 Initial public release.
 - r4 2026-12-13 Swift's async command-buffer waits (`completed()`, `scheduled()`) resume on the legacy stack: the wrapper's empty wait stubs are replaced (`stub_targets`).
+- r5 2026-12-13 Only the wrapper's stubs are replaced (the `Metal` beside `MetalOld.dylib`), not any method from another image; each pending wait waits on a serial queue of its own, not on a global queue's worker.
