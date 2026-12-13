@@ -24,7 +24,7 @@ Apps on the MacBookPro9,2 (27.2.1), with libargbuf loaded by the driver bundle:
 
 | App | Works |
 |---|---|
-| Weather | conditions, hourly, air quality, 10-day; temperature, air-quality and wind maps; the sky's cloud layers (VFX particle quads sampling their ASTC textures through argument-buffer samplers; empty before the `SAMPLER_NUM` fix below); the precipitation map draws its coverage hatching but not the rain colour (diag#0055, open). Before: aborts in argument-buffer code, in MetalOld's texture validation of ASTC 8x8 KTX textures, and in the precipitation pass's MSAA stencil target |
+| Weather | conditions, hourly, air quality, 10-day; temperature, air-quality and wind maps; the sky's cloud layers (VFX particle quads sampling their ASTC textures through argument-buffer samplers; empty before the `SAMPLER_NUM` fix below); the precipitation map with its rain colours, light to heavy as its legend shows (diag#0055's missing colour not seen on 2026-12-13, with libargbuf 537f5a04 and bd5c98c0). Before: aborts in argument-buffer code, in MetalOld's texture validation of ASTC 8x8 KTX textures, and in the precipitation pass's MSAA stencil target |
 | Safari WebGPU | compute (storage buffer) and render (uniform bind group) read back exactly; without the shim the GPU process aborts in `newIndirectArgumentEncoderWithLayout:` from `WebGPU::Device::createBindGroupLayout` |
 
 Not argument buffers, same with and without the shim: Maps (explore, satellite, 3D buildings) works without it,
@@ -370,10 +370,11 @@ weak load).
 
 ## Open problems
 
-1. **Weather/VFX**: loads and renders, cloud layers included; rain and snow in the sky not yet seen on the laptop; the
-   precipitation colour is missing (diag#0055); long runs not measured. Watch for handle exhaustion
-   (96 textures / 24 buffers per process; logged as "out of ... handles") and unsupported shapes (logged by argbuf
-   and icbe_wrap, see Build and test).
+1. **Weather/VFX**: loads and renders, cloud layers included; rain and snow in the sky not yet seen on the laptop;
+   long runs not measured. With the sidebar's city cards shown (each draws its own sky) the screen composites at
+   about 22 fps, 30 with them hidden (Weather asks for 30; tools/laptop-perf frames, 2026-12-13). Watch for handle
+   exhaustion (96 textures / 24 buffers / 6 samplers per process; logged as "out of ... handles") and unsupported
+   shapes (logged by argbuf and icbe_wrap, see Build and test).
 2. Handle collisions: two instances of the same layout bound in one draw share handles. Arrays of argument buffers
    are encoded but not bound per element (VFX does not use them).
 3. Samplers share Metal slots 10..15 with clients (Gen7 has no spare sampler slots). A process has 6 sampler
