@@ -99,41 +99,62 @@ static int from_stack(uintptr_t pc) {
 }
 static char formatKey;   // the ASTC pixel format the app asked for, on the texture
 
+// The texture-class hooks go on the first time a class makes an ASTC texture. Each method is hooked once: a class that
+// inherits an already hooked method (a second texture class, a subclass) keeps it, since a second hook would decode
+// the blocks twice. Each hook keeps the IMP it replaced. Installed under a lock: VFX's render threads make their first
+// ASTC textures at the same time. (Before 2026-12-13 the upload hook's original was one global that a second install
+// pointed at the hook itself; Weather's next upload recursed until the stack ran out.)
+static os_unfair_lock hook_lock = OS_UNFAIR_LOCK_INIT;
+static IMP our_imps[16];
+static int our_count;
+static BOOL ours(IMP imp) { for (int k = 0; k < our_count; k++) if (our_imps[k] == imp) return YES; return NO; }
+static void put_hook(Class c, Method m, SEL s, IMP imp) {
+    if (our_count < (int)(sizeof our_imps / sizeof *our_imps)) our_imps[our_count++] = imp;
+    // the method is usually inherited: add it to this class so the superclass (other texture classes) is untouched
+    if (!class_addMethod(c, s, imp, method_getTypeEncoding(m))) method_setImplementation(m, imp);
+}
+
 typedef MTLPixelFormat (*FormatIMP)(id, SEL);
 static void hook_pixel_format(Class c) {
     if (getenv("AGB_ASTC_REPORT_RGBA8")) return;
     static dispatch_once_t once; dispatch_once(&once, ^{ _dyld_register_func_for_add_image(stack_image); });
     SEL s = @selector(pixelFormat);
     Method m = class_getInstanceMethod(c, s); if (!m) { astc_log("%s lacks pixelFormat", class_getName(c)); return; }
-    __block FormatIMP orig = (FormatIMP)method_getImplementation(m);
-    IMP imp = imp_implementationWithBlock(^MTLPixelFormat(id tex) {
+    if (ours(method_getImplementation(m))) return;
+    FormatIMP orig = (FormatIMP)method_getImplementation(m);
+    put_hook(c, m, s, imp_implementationWithBlock(^MTLPixelFormat(id tex) {
         uintptr_t pc = (uintptr_t)__builtin_return_address(0);
         if (from_stack(pc)) return orig(tex, s);
         NSNumber *f = objc_getAssociatedObject(tex, &formatKey);
         return f ? (MTLPixelFormat)f.unsignedLongValue : orig(tex, s);
-    });
-    // the method is usually inherited: add it to this class so the superclass (other texture classes) is untouched
-    if (!class_addMethod(c, s, imp, method_getTypeEncoding(m))) method_setImplementation(m, imp);
+    }));
 }
 
 typedef void (*ReplaceIMP)(id, SEL, MTLRegion, NSUInteger, NSUInteger, const void *, NSUInteger, NSUInteger);
-static ReplaceIMP o_replace;
-static void hook_texture_class(Class c) {
-    if (objc_getAssociatedObject(c, &hookedKey)) return;
-    objc_setAssociatedObject(c, &hookedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    hook_pixel_format(c);
+static void hook_replace(Class c) {
     SEL s = @selector(replaceRegion:mipmapLevel:slice:withBytes:bytesPerRow:bytesPerImage:);
     Method m = class_getInstanceMethod(c, s); if (!m) { astc_log("%s lacks replaceRegion", class_getName(c)); return; }
-    o_replace = (ReplaceIMP)method_getImplementation(m);
-    method_setImplementation(m, imp_implementationWithBlock(^(id tex, MTLRegion r, NSUInteger level, NSUInteger slice, const void *bytes,
-                                                               NSUInteger bpr, NSUInteger bpi) {
+    if (ours(method_getImplementation(m))) return;
+    ReplaceIMP orig = (ReplaceIMP)method_getImplementation(m);
+    put_hook(c, m, s, imp_implementationWithBlock(^(id tex, MTLRegion r, NSUInteger level, NSUInteger slice, const void *bytes,
+                                                    NSUInteger bpr, NSUInteger bpi) {
         AGBAstc *i = objc_getAssociatedObject(tex, &astcKey);
-        if (!i || !bytes) { o_replace(tex, s, r, level, slice, bytes, bpr, bpi); return; }
+        if (!i || !bytes) { orig(tex, s, r, level, slice, bytes, bpr, bpi); return; }
         uint8_t *t = decode(i, bytes, bpr, bpi, r.size);
         if (!t) return;
-        o_replace(tex, s, r, level, slice, t, r.size.width * 4, r.size.width * 4 * r.size.height);
+        orig(tex, s, r, level, slice, t, r.size.width * 4, r.size.width * 4 * r.size.height);
         free(t);
     }));
+}
+
+static void hook_texture_class(Class c) {
+    os_unfair_lock_lock(&hook_lock);
+    if (!objc_getAssociatedObject(c, &hookedKey)) {
+        objc_setAssociatedObject(c, &hookedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        hook_pixel_format(c);
+        hook_replace(c);
+    }
+    os_unfair_lock_unlock(&hook_lock);
 }
 
 typedef id (*NewTexIMP)(id, SEL, MTLTextureDescriptor *) __attribute__((ns_returns_retained));

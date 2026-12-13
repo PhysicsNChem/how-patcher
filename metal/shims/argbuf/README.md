@@ -257,6 +257,9 @@ like `metalold-selectors`), or injected into a test program (`DYLD_INSERT_LIBRAR
   `pixelFormat` answers the ASTC format to the app and RGBA8 to the Metal stack (Metal, MetalOld, MetalTools, the GPU
   drivers, our shims; by caller address): WeatherMaps uploads a tile only when the texture's format equals the KTX's
   (diag#0055; host model tests/astc_tile_probe.m).
+  The texture-class hooks go on when a class first makes an ASTC texture, once per method and under a lock: a
+  class that inherits an already hooked method keeps it (a second hook would decode twice; with the original kept in
+  one global, a second install made the upload hook call itself until Weather's stack ran out).
   With a working decoder the driver's device class answers `isASTCPixelFormatsSupported` YES (MetalOld answers NO,
   and its pixel-format table follows that answer). VFX refuses every ASTC image when it is NO ("Compression type %d
   not supported"): Weather's sky loaded none of its ASTC 4x4/6x6 cloud and precipitation textures. On the laptop,

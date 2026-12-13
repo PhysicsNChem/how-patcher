@@ -53,6 +53,14 @@ class AstcTile(unittest.TestCase):
         self.assertEqual(got['B'], f'reported 212 uploaded yes texels {ALL}/{ALL}')
         self.assertEqual(got['P'], 'reported 70')
 
+    def test_second_texture_class_decodes_once(self):
+        # a texture class that inherits the hooked upload method is not hooked again: before, the upload hook kept one
+        # original in a global, the second install pointed it at the hook itself, and the next upload recursed until
+        # the stack ran out (Weather on laptop1, 2026-12-13)
+        got = self.run_probe()
+        self.assertEqual(got['S'], f'reported 212 uploaded yes texels {ALL}/{ALL}')
+        self.assertEqual(got['R2'], f'reported 212 uploaded yes texels {ALL}/{ALL}')
+
     def test_rgba8_report_drops_tiles(self):
         # the image's behaviour before the fix: the tile reports RGBA8 and WeatherMaps' guard drops it
         got = self.run_probe(AGB_ASTC_REPORT_RGBA8='1')
