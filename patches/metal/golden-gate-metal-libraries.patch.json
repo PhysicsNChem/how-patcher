@@ -270,6 +270,13 @@
       "donor": "25G342",
       "digest": "de245b2417df8f2045f6cf8c15b1ffd9f6214066a7b507366cf9b1c7fe7ba586",
       "evidence": "laptop 2026-12-07 with VectorKit's library 5841ee94 in place (the only one of the eleven metallibs that changed) and Maps' Metal caches cleared: three directions requests each draw their route and alternatives, no MTLCompilerService crash report; with library ca8dbf24 the same requests drew no route and gave 13 reports"
+    },
+    {
+      "model": "MacBookPro9,2",
+      "os": "26B131",
+      "donor": "25G342",
+      "digest": "138750f2401499ccc20353e7205b4b27c9fa360a84d96c747432a1685a4e47a6",
+      "evidence": "laptop1 2026-12-13, image e85fd2f (go-rewrite d97792b7 dev, 26B131) with later live changes persisted: row metallib_repairs_golden_gate 575d7c92 (the 11 libraries before, byte for byte, and 10 iOSSupport libraries) written into the system volume, every Metal cache emptied, reboot: Weather's sky (iOSSupport VFX 18451c59, WeatherUI cdf0b770) draws its cloud layers by dawn, day and night, rain with lightning and snow; on the laptop's GPU, every kernel and vertex function of the stock and repaired libraries compiled: ARKit, AvatarKit, CookingKit, Tungsten and TSReading's two libraries compile the same functions, CinematicUtil the same 35 of 39 (4 compiler internal errors in both), Portrait 96 of 127 kernels against 73 of 127 (timeouts after compiler crashes in both)"
     }
   ]
 }
