@@ -198,10 +198,26 @@ static void hook_blit(Class c) {
     }
 }
 
+// With the hooks above the device supports ASTC textures, so it says so. MetalOld answers isASTCPixelFormatsSupported
+// NO for the HD 4000 (no ASTC sampler), and frameworks that check it refuse ASTC images before creating a texture: VFX
+// logs "Compression type %d not supported" for each, so Weather's sky draws none of its 263 ASTC 4x4/6x6 cloud
+// textures. The answer is YES only when libate can decode, and only on the device class given (the HD 4000 driver's);
+// AGB_ASTC_KEEP_UNSUPPORTED=1 keeps MetalOld's NO.
+static void claim_astc(Class device) {
+    if (getenv("AGB_ASTC_KEEP_UNSUPPORTED")) return;
+    if (!info_for(MTLPixelFormatASTC_4x4_LDR)) { astc_log("ASTC: no decoder; isASTCPixelFormatsSupported stays NO"); return; }
+    SEL s = sel_registerName("isASTCPixelFormatsSupported");   // SPI: not in the SDK headers
+    Method m = class_getInstanceMethod(device, s);
+    IMP yes = imp_implementationWithBlock(^BOOL(id d) { (void)d; return YES; });
+    // usually inherited (_MTLDevice): add it to this class so other device classes keep their own answer
+    if (!class_addMethod(device, s, yes, m ? method_getTypeEncoding(m) : "c16@0:8")) method_setImplementation(m, yes);
+}
+
 void agb_astc_install(Class device, Class heap, Class blit, void (*log)(const char *, ...)) {
     astc_log = log;
     if (getenv("AGB_ASTC_DISABLE")) return;
     hook_new_texture(device);
     if (heap) hook_new_texture(heap);
     if (blit) hook_blit(blit);
+    claim_astc(device);
 }

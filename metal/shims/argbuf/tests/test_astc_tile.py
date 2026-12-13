@@ -2,7 +2,9 @@
 ASTC 8x8 tile into its pool texture only when the texture's pixelFormat equals the KTX format. libargbuf's stand-in is
 RGBA8, so -pixelFormat must answer the ASTC format to the app (and RGBA8 to the Metal stack). Builds src/device like
 make does, links tests/astc_tile_probe.m against it, runs it under Rosetta with and without AGB_ASTC_REPORT_RGBA8.
-Run: python3.14 -I -B -m unittest discover -s src/shims/argbuf/tests
+Also: the device class the hooks are installed on answers isASTCPixelFormatsSupported YES (tests/astc_claim_probe.m;
+VFX refuses ASTC images when it is NO, so Weather's sky had no clouds).
+Run: python3.14 -I -B -m unittest discover -s metal/shims/argbuf/tests
 """
 import os
 import platform
@@ -23,14 +25,16 @@ class AstcTile(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         t = Path(cls.tmp.name)
-        lib, cls.probe = t / 'libargbuf.dylib', t / 'astc_tile_probe'
+        lib, cls.probe, cls.claim = t / 'libargbuf.dylib', t / 'astc_tile_probe', t / 'astc_claim_probe'
         subprocess.run(['xcrun', 'clang', *X86, '-fobjc-arc', '-O1', '-Wall', '-Wextra', '-Wno-unused-parameter',
                         '-Wno-protocol', '-Wno-mismatched-parameter-types', '-Wl,-no_warn_inits', '-dynamiclib',
                         str(SRC / 'argbuf.m'), str(SRC / 'astc.m'), str(SRC / 'heap.m'), str(SRC / 'argbuf_tramp.s'),
                         '-framework', 'Foundation', '-framework', 'Metal', '-late', '-o', str(lib)], check=True)
         subprocess.run(['xcrun', 'clang', *X86, '-fobjc-arc', str(HERE / 'astc_tile_probe.m'), str(lib),
                         '-framework', 'Foundation', '-framework', 'Metal', '-o', str(cls.probe)], check=True)
-        for f in (lib, cls.probe):
+        subprocess.run(['xcrun', 'clang', *X86, '-fobjc-arc', str(HERE / 'astc_claim_probe.m'), str(lib),
+                        '-framework', 'Foundation', '-o', str(cls.claim)], check=True)
+        for f in (lib, cls.probe, cls.claim):
             subprocess.run(['codesign', '-f', '-s', '-', str(f)], check=True, capture_output=True)
 
     @classmethod
@@ -54,6 +58,20 @@ class AstcTile(unittest.TestCase):
         got = self.run_probe(AGB_ASTC_REPORT_RGBA8='1')
         self.assertEqual(got['R'], f'reported 70 uploaded no texels 0/{ALL}')
         self.assertEqual(got['B'], f'reported 70 uploaded no texels 0/{ALL}')
+
+    def run_claim(self, **env):
+        r = subprocess.run([str(self.claim)], capture_output=True, text=True,
+                           env={'PATH': os.environ.get('PATH', '/usr/bin:/bin'), **env})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r.stdout.strip()
+
+    def test_driver_device_claims_astc(self):
+        # only the class the hooks are on answers YES; the base class (every other device) keeps its NO
+        self.assertEqual(self.run_claim(), 'base 0 driver 1')
+
+    def test_claim_switches(self):
+        self.assertEqual(self.run_claim(AGB_ASTC_KEEP_UNSUPPORTED='1'), 'base 0 driver 0')
+        self.assertEqual(self.run_claim(AGB_ASTC_DISABLE='1'), 'base 0 driver 0')
 
 
 if __name__ == '__main__':

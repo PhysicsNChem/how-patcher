@@ -248,6 +248,11 @@ like `metalold-selectors`), or injected into a test program (`DYLD_INSERT_LIBRAR
   `pixelFormat` answers the ASTC format to the app and RGBA8 to the Metal stack (Metal, MetalOld, MetalTools, the GPU
   drivers, our shims; by caller address): WeatherMaps uploads a tile only when the texture's format equals the KTX's
   (diag#0055; host model tests/astc_tile_probe.m).
+  With a working decoder the driver's device class answers `isASTCPixelFormatsSupported` YES (MetalOld answers NO,
+  and its pixel-format table follows that answer). VFX refuses every ASTC image when it is NO ("Compression type %d
+  not supported"): Weather's sky loaded none of its ASTC 4x4/6x6 cloud and precipitation textures. On the laptop,
+  switching to a city with clouds made 4 ASTC 4x4 textures with the answer and none without it (host model
+  tests/astc_claim_probe.m: only the class given answers YES).
 - Requests MetalOld refuses but current Apple drivers accept are adapted where the HD 4000 can honour them, each
   logged once ("adapted: ..."):
   - multisample and depth/stencil render targets created Managed or Shared are made Private (MetalOld refuses them);
@@ -259,7 +264,8 @@ like `metalold-selectors`), or injected into a test program (`DYLD_INSERT_LIBRAR
 - Log: `os_log` subsystem `com.hao.argbuf`, category `device` (`log stream --predicate 'subsystem == "com.hao.argbuf"'`);
   the compiler side writes `icbe_wrap:` lines to syslog (in MTLCompilerService).
 - Switches: `AGB_LOG=1` (stderr copy of the log), `AGB_DISABLE`, `AGB_HANDLE_BASE=T,B` (tests: start handles high),
-  `AGB_ASTC_DISABLE`, `AGB_ASTC_REPORT_RGBA8=1` (ASTC textures report RGBA8 to every caller), `AGB_TRACE_TEXTURES=1` (log every texture descriptor), `AGB_SURVEY=1` (log every texture,
+  `AGB_ASTC_DISABLE`, `AGB_ASTC_REPORT_RGBA8=1` (ASTC textures report RGBA8 to every caller),
+  `AGB_ASTC_KEEP_UNSUPPORTED=1` (the device keeps MetalOld's `isASTCPixelFormatsSupported` NO), `AGB_TRACE_TEXTURES=1` (log every texture descriptor), `AGB_SURVEY=1` (log every texture,
   pipeline and pass shape once), `AGB_KEEP_TARGET_STORAGE=1` (no Private adaptation), `AGB_KEEP_DEPTH_STENCIL=1` (no
   packed depth/stencil). `open -a App --env VAR=1` passes one to an app.
 
