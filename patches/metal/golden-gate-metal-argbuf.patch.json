@@ -139,6 +139,13 @@
       "digest": "a535c1ebc212e296c161499a2b4ee354b0bfcfceef2620a32038c8a2402bec81",
       "output": "1800d1c3c9183798e48a74ad7de81f095382a6e7d4b7ec8189871da4950154dc",
       "evidence": "laptop 2026-11-20, image 5e30343 (26B131) with r12's iCBE.dylib (f18394a2) in place, RealityKit probe"
+    },
+    {
+      "model": "MacBookPro9,2",
+      "os": "26B131",
+      "donor": "25G342",
+      "digest": "20bc0cc1663f01fc66bc8a6709b30c17eb69c3192094a80fc1e185af8d46392f",
+      "evidence": "laptop1 2026-12-13, image e85fd2f (go-rewrite d97792b7 dev, 26B131) with later live changes persisted: row metal_argbuf 3bfc7972 (iCBE.dylib 8482abb1, libargbuf.dylib bd5c98c0, iCBE-real 25ea0603) written into the system volume, every Metal cache emptied, reboot at 07:14: probe12 5/5, probe17, probe19 18/18, probe20 56/56 and the ASTC access probe 19/19 CORRECT; Weather draws its cloud layers (dawn, daylight, night), stars, rain, lightning and snow (Gulfport, Moscow, London, Mauldin)"
     }
   ]
 }

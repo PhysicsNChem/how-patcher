@@ -101,6 +101,13 @@
       "digest": "4c85092ce879262d66f5957dbfe58d0deacf7687cc199335720cd8d4517735b4",
       "output": "255c357afdc5eb401b2ce8cc869151e86853abb7dc03bfbf88a40bd4a092205a",
       "evidence": "laptop 2026-11-18, v0.0.1 candidate C3 (26B131) with r10's dylib 36faea40"
+    },
+    {
+      "model": "MacBookPro9,2",
+      "os": "26B131",
+      "donor": "25G342",
+      "digest": "207c045dfe4db386da3faf3fbca53b1ee3364778eab22e4d3ee58fe44fe7a561",
+      "evidence": "laptop1 2026-12-13, image e85fd2f (go-rewrite d97792b7 dev, 26B131) with later live changes persisted: row metalold_selectors 87701026 (libmetalold-selectors.dylib ba163559) written into the system volume, reboot at 07:14: the async waits of _MTLCommandBuffer, MTLIOAccelCommandBuffer and MTLIGAccelCommandBuffer (6) are the shim's; Weather's precipitation map card, which awaits completed(), loads and draws its colours"
     }
   ]
 }

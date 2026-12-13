@@ -39,7 +39,7 @@ when it is stale. `patches.py manifest --record RUN` adds a build, `--laptop NAM
 | golden-gate-metal27 | a3a03bfe7846 | dev | oclp-hook | yes | - | metal27_installed 83a18c54 metal27-installed-20261201-0c000aac7677 (hao-patcher b98a0d65) |
 | golden-gate-model-gates-mbp92 | dcae59483e25 | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | - |
 | golden-gate-native-identities | b803396d6ac6 | product | oclp-hook | yes | beta-v0.0.1, blank, dev-beta-v0.0.1, dev-generic, dev-ssh-alpha-v0.1.0, generic, golden-gate-26B131 | golden_gate_userspace 060bd378 payload |
-| golden-gate-shader-caches | bd4c0dd55aa1 | product | post | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | shader_caches_golden_gate 44d28f4f shader-caches-26B131-20261208-d86022099da9 |
+| golden-gate-shader-caches | fb359f6c3e4a | product | post | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | shader_caches_golden_gate 163a5641 shader-caches-26B131-20261213-87442375d0e0 |
 | golden-gate-shared-cache-install | 26bfa3c7c4ad | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1 | shared_cache_builder b7c4b472 cache-builder.tar.gz; swift_metadata_catalog 40da1057 swift-catalog.bin; cache_rebuild_worker 6a6e953f cache-rebuild; shared_cache_generator cda94ced generator; shared_cache_objc_writer 3ee631fb objc-writer; shared_cache_swift_table_writer 2156e5d8 swift-table-writer; shared_cache_swift_conformance_writer 623d9f06 swift-conformance-writer; shared_cache_relocate 179b1a0e relocate; shared_cache_runtime_object 69fdde3f runtime.o; shared_cache_witness_template 83ad5ba8 witness-template.json; llvm_disasm 746a9914 libhao-x86-disasm.dylib |
 | golden-gate-unsupported-daemons | 291e39554c33 | product | post | yes | beta-v0.0.1, blank, dev-beta-v0.0.1, dev-generic, dev-ssh-alpha-v0.1.0, generic, golden-gate-26B131 | - |
 | golden-gate-update-policy | 1d6e84cd3446 | product | post | yes | beta-v0.0.1, blank, dev-beta-v0.0.1, dev-generic, dev-ssh-alpha-v0.1.0, generic, golden-gate-26B131 | - |
@@ -196,9 +196,12 @@ when it is stale. `patches.py manifest --record RUN` adds a build, `--laptop NAM
   - `usr/lib/hao/originals/System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter`: from apple
   - `usr/lib/hao/originals/System/Library/CoreServices/ControlCenter.app/Contents/Info.plist`: from apple
   - `usr/lib/hao/originals/System/Library/CoreServices/ControlCenter.app/Contents/_CodeSignature/CodeResources`: from apple
-- **golden-gate-shader-caches** bd4c0dd55aa1
-  - 128 files under `Library/Application Support/PerUserSeed/metal/`, from hao (row shader_caches_golden_gate)
-  - 45 files under `private/var/folders/zz/`, from hao (row shader_caches_golden_gate)
+- **golden-gate-shader-caches** fb359f6c3e4a
+  - 96 files under `Library/Application Support/PerUserSeed/metal/`, from hao (row shader_caches_golden_gate)
+  - `private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/C/WindowServer/com.apple.WindowServer/com.apple.metal/0_0/functions.data`: from hao (row shader_caches_golden_gate)
+  - `private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/C/WindowServer/com.apple.WindowServer/com.apple.metal/0_0/functions.list`: from hao (row shader_caches_golden_gate)
+  - `private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/C/WindowServer/com.apple.WindowServer/com.apple.metal/31001/libraries.data`: from hao (row shader_caches_golden_gate)
+  - `private/var/folders/zz/zyxvpxvq6csfxvn_n00000b000002r/C/WindowServer/com.apple.WindowServer/com.apple.metal/31001/libraries.list`: from hao (row shader_caches_golden_gate)
 - **golden-gate-shared-cache-install** 26bfa3c7c4ad
   - 37 files under `System/`, from hao
   - `System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/hao-cache-provider`: from hao
@@ -701,7 +704,7 @@ Image 8fb92d5, pushed 2026-11-14 10:11:23 (built 2026-11-14 09:13 from d970c5b3,
 - row oclp_hardware 8598a8f5 is in no image yet (images have b8d2c7e4).
 - row rebuilt_cache 22489f4a is in no image yet (images have a8a847b6).
 - row rebuilt_cache_catalog bdc91744 is in no image yet (images have d56244ea).
-- row shader_caches_golden_gate 44d28f4f is in no image yet (images have e2d206dc).
+- row shader_caches_golden_gate 163a5641 is in no image yet (images have e2d206dc).
 - row tahoe_boot_donors cc52dedc is in no image yet (images have 02a2dd2a, 12e52f5a, 2bef5543).
 - row user_template_golden_gate 7db2a762 is in no image yet (images have 4e8121b7).
 - row windowserver_filter_shim 7c43ca4e is in no image yet (images have 6cc11d3b).

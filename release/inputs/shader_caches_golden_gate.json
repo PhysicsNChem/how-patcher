@@ -5,8 +5,8 @@
   "reason": "Metal shader caches harvested from the running laptop",
   "pins": {
     "golden/26B131": {
-      "sha256": "44d28f4f108ed2228cb667a000aa83d9cf89443f97719b427ee672d36e7a1da6",
-      "path": "store/artifacts/shader-caches-26B131-20261208-d86022099da9"
+      "sha256": "163a5641cc9022e6ffc93a12ef82b866ea067ea1dce9a1c6332cee193c725fb4",
+      "path": "store/artifacts/shader-caches-26B131-20261213-87442375d0e0"
     }
   }
 }

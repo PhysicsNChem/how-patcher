@@ -1,2 +1,8 @@
-# HD 4000 Metal shader caches of 26B131, two laptop captures of 2026-12-08 with the same compiler files: (1) after every Metal cache folder was emptied: 49 apps, Weather with clear, cloudy, day and night skies, Maps, Control Center, twelve System Settings pages; (2) the system accounts' caches of the candidate image 61f0a11's first boot: Setup Assistant, the language chooser, the login banner. 9,578 records; records damaged by copying a running system left out.
-44d28f4f108ed2228cb667a000aa83d9cf89443f97719b427ee672d36e7a1da6 store/artifacts/shader-caches-26B131-20261208-d86022099da9
+# HD 4000 Metal shader caches of 26B131, harvested 2026-12-13 from laptop1 with the metal_argbuf 3bfc7972 wrapper in the system
+# volume and every Metal cache emptied before the boot: Weather's skies (rain, snow, day, dawn, night, the sidebar cards), 49 apps,
+# Control Center, 18 System Settings panes, and WindowServer's own cache; packed by producers/helpers/shader-cache-worker with
+# --drop-damaged (6,136 records; 150 torn by copying a running system left out). No first-boot trees (Setup Assistant, Language
+# Chooser, the setup account): they compile at an image's first boot. Replaces the 20261208 pack, harvested before the wrapper's
+# SAMPLER_NUM fix (MetalOld's cache key ignores the compiler). 24 app trees (the 20261208 pack had 32: App Store, Photos, Safari,
+# Calendar, News, Preview, System Information and the wallpaper agent compiled nothing in a 20 s sweep and compile on first use).
+163a5641cc9022e6ffc93a12ef82b866ea067ea1dce9a1c6332cee193c725fb4 store/artifacts/shader-caches-26B131-20261213-87442375d0e0

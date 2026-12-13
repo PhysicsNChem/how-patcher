@@ -21,7 +21,8 @@ Tested with macOS 27.2.1 (26B131) on the MacBookPro9,2, 2026-11-14 to 2026-11-15
   card slot.
 - Safari: web pages, YouTube, WebGPU compute and rendering.
 - Maps: the satellite 3D globe, street-level satellite and 3D buildings.
-- Weather: conditions, hourly and 10-day forecasts; the temperature, air-quality and wind maps.
+- Weather: conditions, hourly and 10-day forecasts; the temperature, air-quality, wind and precipitation maps; the
+  animated sky with its cloud layers by day and night, stars, rain, lightning and snow.
 - SceneKit: 3D scenes with physically based materials, shadows and reflections; Quick Look and Preview open them.
 - Photos opens and shows the library; Music, TV and Podcasts play.
 - Calendar, Preview, App Store, Books, News, Stocks, Terminal and System Settings open and stay running.
@@ -30,7 +31,8 @@ Tested with macOS 27.2.1 (26B131) on the MacBookPro9,2, 2026-11-14 to 2026-11-15
   through hao-runtime.
 
 **In development**
-- Weather's precipitation map: the rain colour.
+- Weather: the lightning bolt is drawn without its glow; with the sidebar's city cards shown the sky runs at about
+  22 frames per second instead of 30.
 - Spotlight: local app results. The next image lets macOS download its search data (only dyld is treated as
   an internal install, so the asset service uses Apple's public servers).
 - Live Text: the analysis service runs text recognition on the HD 4000; results in Photos
@@ -47,6 +49,11 @@ Tested with macOS 27.2.1 (26B131) on the MacBookPro9,2, 2026-11-14 to 2026-11-15
 
 ## What's new
 
+- **2026-12-13:** in the next image: Weather's sky draws its clouds, stars, rain and snow on the HD 4000 (the
+  Metal compiler wrapper names argument-buffer samplers in render programs, `golden-gate-metal-argbuf`); ASTC
+  textures load and read back; Swift's awaits on Metal command buffers return (`metalold-selectors`); the shader
+  libraries of Catalyst apps (VFX, WeatherUI, ARKit, AvatarKit, Portrait and five more) are repaired for the
+  HD 4000 compiler (`golden-gate-metal-libraries`).
 - **2026-11-15:** in the next image: Swift's prespecialized metadata stays on in the Intel shared cache
   (`golden-gate-userspace` r75-r78); macOS 27's model lists no longer switch off Sidecar, AirPlay to Mac and
   Continuity Camera on this Mac (r77); App Store apps are checked for missing Intel code after each install or

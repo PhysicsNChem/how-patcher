@@ -370,11 +370,14 @@ weak load).
 
 ## Open problems
 
-1. **Weather/VFX**: loads and renders, cloud layers included; rain and snow in the sky not yet seen on the laptop;
-   long runs not measured. With the sidebar's city cards shown (each draws its own sky) the screen composites at
-   about 22 fps, 30 with them hidden (Weather asks for 30; tools/laptop-perf frames, 2026-12-13). Watch for handle
-   exhaustion (96 textures / 24 buffers / 6 samplers per process; logged as "out of ... handles") and unsupported
-   shapes (logged by argbuf and icbe_wrap, see Build and test).
+1. **Weather/VFX**: on laptop1 after a reboot with this tool in the system volume and every Metal cache emptied
+   (2026-12-13): cloud layers at dawn, in daylight (London, Moscow) and at night; rain and heavy rain (Gulfport,
+   with lightning); snow (Moscow). The lightning bolt looks polygonal (hard-edged, no glow): not yet traced. Long
+   runs not measured. With the sidebar's city cards shown (each draws its own sky) the screen composites at about
+   22 fps, 30 with them hidden (Weather asks for 30). A fast scroll of the single sky holds 30 fps; with cold caches
+   one stall of 1.1 s with the GPU idle followed it, while a pipeline compiled, and none with warm caches (tools/
+   laptop-perf frames). Watch for handle exhaustion (96 textures / 24 buffers / 6 samplers per process; logged as
+   "out of ... handles") and unsupported shapes (logged by argbuf and icbe_wrap, see Build and test).
 2. Handle collisions: two instances of the same layout bound in one draw share handles. Arrays of argument buffers
    are encoded but not bound per element (VFX does not use them).
 3. Samplers share Metal slots 10..15 with clients (Gen7 has no spare sampler slots). A process has 6 sampler
@@ -395,8 +398,11 @@ weak load).
    (VFX is the one measured).
 8. Shader caches harvested on an image without this tool, or with an older wrapper, hold binaries compiled without
    it (MetalOld's cache key ignores the compiler): `golden-gate-shader-caches` needs a pack harvested on an image with
-   the current wrapper. The 26B131 pack (20261208) was harvested before the `SAMPLER_NUM` fix: any render program in
-   it that samples through an argument-buffer sampler is the old binary, served as long as the cache entry is there.
+   the current wrapper. The 26B131 pack of 2026-12-13 is: laptop1 with this wrapper in the system volume and every
+   Metal cache emptied, two boots, the app sweep, Weather's skies, Control Center and System Settings panes. It has
+   no first-boot trees (Setup Assistant, Language Chooser, the setup account's): those processes compile at an
+   image's first boot until a harvest of that boot adds them. The 20261208 pack it replaces predates the
+   `SAMPLER_NUM` fix.
 
 ## Files
 
