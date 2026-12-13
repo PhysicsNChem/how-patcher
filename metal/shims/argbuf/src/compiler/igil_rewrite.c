@@ -100,23 +100,51 @@ static int abt_index(const char *op, const char *abt, int temps) {
     int r = atoi(op + 3); return r >= 0 && r <= temps && abt[r];
 }
 
+// "t3" (a declared texture register, not "t[...]") -> 3, else -1
+static int own_texture(const char *op) {
+    if (op[0] != 't' || !isdigit((unsigned char)op[1])) return -1;
+    const char *p = op + 1; while (isdigit((unsigned char)*p)) p++;
+    return *p == 0 || *p == '.' ? atoi(op + 1) : -1;
+}
+
+// SAMPLER_NUM line of a declared texture: its list plus samplers lo..hi-1, ascending, without 4294967295 (none)
+static void put_sampler_num(buf *o, line l, int lo, int hi) {
+    const char *open = memchr(l.s, '[', l.n), *close = open ? memchr(open, ']', l.n - (size_t)(open - l.s)) : NULL;
+    if (!close) { put(o, l.s, l.n); put(o, "\n", 1); return; }
+    char named[256] = {0};   // sampler numbers this texture names (a declared sampler range has at most 16 on Gen7)
+    for (const char *p = open + 1; p < close;) {
+        while (p < close && !isdigit((unsigned char)*p)) p++;
+        if (p >= close) break;
+        long v = strtol(p, NULL, 10); while (p < close && isdigit((unsigned char)*p)) p++;
+        if (v >= 0 && v < (long)sizeof named) named[v] = 1;
+    }
+    for (int k = lo; k < hi && k < (int)sizeof named; k++) if (k >= 0) named[k] = 1;
+    put(o, l.s, (size_t)(open - l.s) + 1);
+    for (int k = 0, first = 1; k < (int)sizeof named; k++) if (named[k]) { putf(o, "%s%d", first ? "" : ", ", k); first = 0; }
+    put(o, close, l.n - (size_t)(close - l.s)); put(o, "\n", 1);
+}
+
 static int graphics(const char *in);
 static char *rewrite_resources(const char *in, const igil_config *cfg, igil_stats *st) {
     int nl, gfx = graphics(in); line *L = split(in, &nl);
     int temps = -1, tmax = -1, umax = -1, smax = -1, karg = -1, dcl_at = -1, temps_at = -1, ncb = 0, ntexdcl = 0;
-    for (int i = 0; i < nl; i++) {
+    int *snum = malloc((size_t)(nl ? nl : 1) * sizeof *snum);   // line -> texture register whose SAMPLER_NUM it holds
+    for (int i = 0, cur = -1; i < nl; i++) {
         char t[256]; size_t n = L[i].n < 255 ? L[i].n : 255; memcpy(t, L[i].s, n); t[n] = 0;
         const char *d;
+        snum[i] = -1;
         if ((d = strstr(t, "DCL_TEMPS r0..r"))) { temps = atoi(d + 15); temps_at = i; }
         if ((d = strstr(t, "DCL_SAMPLER s")) && atoi(d + 13) > smax) smax = atoi(d + 13);
         if ((d = strstr(t, "DCL_RESOURCE t")) && atoi(d + 14) > tmax) tmax = atoi(d + 14);
         if ((d = strstr(t, "DCL_UAV")) && (d = strstr(d, " u")) && isdigit((unsigned char)d[2]) && atoi(d + 2) > umax) umax = atoi(d + 2);
         if ((d = strstr(t, "KERNEL_ARGUMENT, ")) && atoi(d + 17) > karg) karg = atoi(d + 17);
         if (strstr(t, "DCL_CONSTANTBUFFER C")) ncb++;
-        if (strstr(t, "DCL_RESOURCE t")) ntexdcl++;
+        if ((d = strstr(t, "DCL_RESOURCE t"))) { ntexdcl++; cur = atoi(d + 14); }
+        else if (strstr(t, "DCL_") || strstr(t, "};")) cur = -1;
+        if (cur >= 0 && strstr(t, "SAMPLER_NUM, [")) { snum[i] = cur; cur = -1; }
         if (dcl_at < 0 && (strstr(t, "\tDCL_INPUT") == t || strstr(t, "\tDCL_TEMPS") == t)) dcl_at = i;
     }
-    if (temps < 0 || dcl_at < 0) { free(L); return NULL; }
+    if (temps < 0 || dcl_at < 0) { free(snum); free(L); return NULL; }
 
     // taint: registers holding values loaded from memory (flow-insensitive fixed point), and abt: values that came
     // from a constant buffer or a buffer surface (argument-buffer contents), followed through private-memory spills
@@ -147,17 +175,25 @@ static char *rewrite_resources(const char *in, const igil_config *cfg, igil_stat
             if (a && !abt[d]) { abt[d] = 1; changed = 1; }
         }
     }
-    // what to rewrite
+    // what to rewrite; own_ab[N]: the function's own texture tN is sampled with an argument-buffer sampler (all of them
+    // when a sample indexes its own textures dynamically)
     int ntex = 0, nbuf = 0, nsamp = 0;
+    char *own_ab = calloc((size_t)tmax + 2, 1);
     for (int i = temps_at + 1; i < nl; i++) {
         if (!parse(L[i], &x)) continue;
-        for (int k = 0; k < x.na; k++) if (sampler_index(x.a[k], abt, temps)) { nsamp++; break; }
+        int absamp = 0;
+        for (int k = 0; k < x.na; k++) if (sampler_index(x.a[k], abt, temps)) { nsamp++; absamp = 1; break; }
+        if (absamp) for (int k = 0; k < x.na; k++) {
+            int t = own_texture(x.a[k]);
+            if (t >= 0 && t <= tmax) own_ab[t] = 1;
+            else if (startswith(x.a[k], "t[") && !abt_index(x.a[k], abt, temps)) memset(own_ab, 1, (size_t)tmax + 1);
+        }
         if (!strcmp(x.op, "LD_UAV_TYPED") && x.na == 3 && startswith(x.a[2], "u[")) ntex++;
         for (int k = 0; k < x.na; k++) if (startswith(x.a[k], "t[") && abt_index(x.a[k], abt, temps)) { ntex++; break; }
         const ptrop *p = ptr_access(&x);
         if (p && x.na > p->surf && (ureg(x.a[p->surf]) >= 0 || creg(x.a[p->surf]) >= 0)) { int a = reg(x.a[p->addr]); if (a >= 0 && a <= temps && taint[a]) nbuf++; }
     }
-    if (!ntex && !nbuf && !nsamp) { free(taint); free(abt); free(L); return NULL; }
+    if (!ntex && !nbuf && !nsamp) { free(own_ab); free(snum); free(taint); free(abt); free(L); return NULL; }
 
     int tbase = tmax + 1, ubase = umax + 1, sbase = smax + 1;
     int T = temps + 1;   // scratch registers: T (texture index), T+1 (sampler index)
@@ -167,16 +203,21 @@ static char *rewrite_resources(const char *in, const igil_config *cfg, igil_stat
     // registers in the 150s) and the binding-table arithmetic the same in every pipeline.
     int dtex = ntex || nbuf;
     int ufix = cfg->buf_bti - ncb - ntexdcl - (dtex ? cfg->tex_count : 0);
-    if (nbuf && umax >= ufix) { free(taint); free(abt); free(L); return NULL; }   // would collide with the fixed range
+    if (nbuf && umax >= ufix) { free(own_ab); free(snum); free(taint); free(abt); free(L); return NULL; }   // would collide with the fixed range
     buf o = {0};
     for (int i = 0; i < nl; i++) {
+        // SAMPLER_NUM: the samplers a texture is sampled with. In vertex and pixel programs the driver sets up only the
+        // samplers some declared texture names (kernels do not depend on it). A texture of the function's own that is
+        // sampled with an argument-buffer sampler names the whole argument-buffer range besides its own entries: the IGIL
+        // target wrote the base of the dynamic index (s0[rH] -> [0]), and the rewrite moves the index to sbase + handle,
+        // so without this only handle 0 of a function without samplers of its own was ever set up (probe19, 2026-12-13).
+        if (gfx && nsamp && snum[i] >= 0 && own_ab[snum[i]]) { put_sampler_num(&o, L[i], sbase, sbase + cfg->samp_count); continue; }
         if (i == dcl_at) {
             int ka = karg + 1;
-            // SAMPLER_NUM: the samplers a texture is sampled with. In vertex and pixel programs the driver sets up only
-            // the samplers some declared texture names: with 4294967295 (none) every argument-buffer sample returned 0,
-            // implicit LOD or not, while kernels sample correctly (probe19, probe12; Weather's clouds, 2026-12-13). An
-            // argument-buffer texture may be sampled with any sampler of the program, so in graphics programs the
-            // range names them all: the function's own (s0..smax) and the argument-buffer range.
+            // In graphics programs with 4294967295 (none) on the argument-buffer texture range every argument-buffer
+            // sample returned 0, implicit LOD or not (probe19; Weather's clouds, 2026-12-13). An argument-buffer texture
+            // may be sampled with any sampler of the program, so the range names them all: the function's own
+            // (s0..smax) and the argument-buffer range.
             char sn[256] = "4294967295";
             int nsn = nsamp ? sbase + cfg->samp_count : smax + 1;
             if (gfx && nsn > 0) { int p = 0; for (int k = 0; k < nsn && p < (int)sizeof sn - 8; k++) p += snprintf(sn + p, sizeof sn - (size_t)p, "%s%d", k ? ", " : "", k); }
@@ -238,7 +279,7 @@ static char *rewrite_resources(const char *in, const igil_config *cfg, igil_stat
     // keep the input's trailing-newline shape
     if (o.n && in[strlen(in) - 1] != '\n') o.p[--o.n] = 0;
     st->tex_base = tbase; st->buf_base = ufix; st->samp_base = sbase; (void)ubase;
-    free(taint); free(abt); free(L);
+    free(own_ab); free(snum); free(taint); free(abt); free(L);
     return o.p;
 }
 

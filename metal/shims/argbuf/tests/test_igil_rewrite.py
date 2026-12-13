@@ -123,6 +123,37 @@ class Rewrite(unittest.TestCase):
             self.assertEqual(self.sampler_nums(out), [names] * c['TEX_COUNT'], name)
             self.assertEqual(len(re.findall(r'SAMPLE\w* [^;]*, t\[r\d+\.x\], s0\[r\d+\.x\]', out)), samples, name)
 
+    def own_sampler_num(self, text, reg='t0'):
+        m = re.search(r'DCL_RESOURCE %s, 2D, FLOAT =\s*\{[^}]*?SAMPLER_NUM, \[([^\]]*)\]' % reg, text, re.S)
+        return m and m.group(1)
+
+    def test_graphics_own_texture_argument_buffer_sampler(self):
+        # a function's own texture sampled with an argument-buffer sampler (probe19's owntex, vowntex, ownboth; IGIL
+        # from the host harness, replay runtime r38 + ICBE_WRAP_DUMP_DIR): the IGIL target names the base of the dynamic
+        # sampler index on the texture (s0[rH] -> SAMPLER_NUM [0]) and the rewrite moves the index to sbase + handle,
+        # so the texture must name the whole argument-buffer range; with only [0] the driver set up s0 alone (every
+        # handle but 0, and every handle when the function has a sampler of its own, sampled nothing)
+        c = self.cfg
+        for name, sbase in (('p19-owntex.igil', 0), ('p19-vowntex.igil', 0), ('p19-ownboth.igil', 1)):
+            src = (FIX / name).read_text()
+            self.assertEqual(self.own_sampler_num(src), '0', name)
+            self.assertRegex(src, r'SAMPLE\w* [^;]*, t0, s0\[r\d+\.x\]', name)
+            changed, out, _ = self.fixture(name)
+            self.assertTrue(changed, name)
+            self.assertEqual(self.samplers(out)[sbase:], [(sbase + k, c['SAMP_SLOT'] + k) for k in range(c['SAMP_COUNT'])], name)
+            self.assertEqual(self.own_sampler_num(out), ', '.join(str(k) for k in range(sbase + c['SAMP_COUNT'])), name)
+            self.assertRegex(out, r'IADD (r\d+)\.x, r\d+\.x, %d;\n\tSAMPLE\w* [^;]*, t0, s0\[\1\.x\]' % sbase, name)
+            self.assertEqual(self.sampler_nums(out).count('4294967295'), 0, name)   # no texture range: no buffers or textures
+        _, out, _ = self.fixture('p19-ownboth.igil')
+        self.assertRegex(out, r'SAMPLE r\d+, r\d+\(0, 0, 0\), t0, s0, 2D;')   # the function's own sample is untouched
+
+    def test_kernel_own_texture_sampler_num_unchanged(self):
+        # kernels: the function's own texture keeps the IGIL target's SAMPLER_NUM (k13-c7-kept: own t0 + s0, and an
+        # argument-buffer texture with an argument-buffer sampler)
+        changed, out, _ = self.fixture('k13-c7-kept.igil')
+        self.assertTrue(changed)
+        self.assertEqual(self.own_sampler_num(out), '0')
+
     def test_kernel_sampler_num_unchanged(self):
         # kernels sample through the declared range without it (probe12): their texture range names no sampler
         changed, out, _ = self.fixture('ks.igil')

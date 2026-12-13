@@ -1,0 +1,82 @@
+
+	VERTEXSHADER vowntexab
+
+	VERSION_3_0
+
+	DCL_RESOURCE t0, 2D, FLOAT =
+	{
+	  KERNEL_ARGUMENT, 1,
+	  LOCATION_INDEX, 0, 0,
+	  EMULATION_ARGUMENT, FALSE,
+	  SAMPLER_NUM, [0]
+	};
+
+	DCL_CONSTANTBUFFER C1=
+	{
+	  KERNEL_ARGUMENT, 2,
+	  LOCATION_INDEX, 0, 0,
+	  EMULATION_ARGUMENT, FALSE,
+	  STRIDE, 4, 4
+	};
+
+	DCL_CONSTANTBUFFER C0=
+	{
+	  INLINE_CONSTANT,
+	  0xBF800000,
+	  0xBF800000,
+	  0x40400000,
+	  0xBF800000,
+	  0xBF800000,
+	  0x40400000,
+	  0x00000000,
+	  0x00000000
+	};
+
+	DCL_INPUT i0.x, VERTEXID;
+
+	DCL_TEMPS r0..r29;
+	MOV r0, 0;
+	MOV r1.x, i0.x;
+	DCL_OUTPUT o1.xyzw, POSITION, 1;
+
+	DCL_OUTPUT o0.x, UNKNOWN, 0;
+
+
+
+
+	MOV r29.x, 1;
+	SHL r12.x, r1.x, 3;
+	IADD r13.x, r12.x, r0.x;
+	LD_RAW r14, r13.x, C0;
+	MOV r15.x, r14.y;
+	MOV r16.x, r14.x;
+	MOV r17.x, 0x3F800000;
+	MOV r18.x, 0x00000000;
+	MOV_SWZ r4, r16.x, r15.x, r18.x, r17.x;
+	LD_RAW r19, 0, C1;
+	MOV r5.x, r19.x;
+	MOV r6.x, r5.x;
+	MOV r7.x, 0;
+
+	LOOP;
+	GET_VALUE_FROM_FIRST_ACTIVE_LANE r20.x, r6.x;
+	MOV r21.x, 0x00000000;
+	MOV r22.x, 0x3F000000;
+	MOV r23.x, 0x3F200000;
+	MOV_SWZ r24, r23.x, r22.x, r21.x, r21.x;
+	MOV r25.x, 0;
+	SAMPLE_L r8, r24(0, 0, 0), t0, s0[r20.x], r21, 2D;
+	ICMP.ne r28.x, r20.x, r5.x;
+	AND r28.x, r28.x, 0x1;
+	MOV r29.x, r28.x;
+	BREAK_CND.z r28.x;
+	ENDLOOP;
+
+	MOV r29.x, 1;
+	MOV r3.x, r8.x;
+	MOV r2, r4;
+	MOV o0.x, r3.x;
+	MOV o1.xyzw, r2.xyzw;
+	RET;
+
+	END

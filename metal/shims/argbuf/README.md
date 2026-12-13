@@ -13,7 +13,7 @@ the MacBookPro9,2 GPU through the real Metal API, with libargbuf loaded by the d
 | nested argument buffers (`newArgumentEncoderForBufferAtIndex:`), `constantDataAtIndex:`, two ABs per dispatch | probe10 C, D | CORRECT |
 | vertex + fragment argument buffers (device and constant pointers, textures) | probe11, probe14 | CORRECT |
 | samplers in argument buffers, also beside a function's own sampler | probe12 | CORRECT |
-| the same in render functions: fragment (implicit LOD and `level(0)`), vertex, two argument buffers, an argument-buffer texture with the function's own sampler | probe19 | CORRECT |
+| the same in render functions: fragment (implicit LOD and `level(0)`), vertex, two argument buffers, an argument-buffer texture with the function's own sampler, the function's own texture with an argument-buffer sampler (fragment, vertex, beside a sampler of its own) | probe19 | CORRECT |
 | top of every slot range (texture slot 127, buffer slot 63), both render stages and compute | `AGB_HANDLE_BASE=90,18`, probe14 bases up to 94,22 | CORRECT |
 | inline structs in argument buffers (constants + texture inside) | probe16 | CORRECT |
 | ASTC textures (created as RGBA8, decoded with libate at upload; replaceRegion and blit) | probe17 | CORRECT |
@@ -161,12 +161,17 @@ Graphics (vertex/fragment, lowered with a **32-bit pointer data layout**, `e-p:3
   a render function's samplers from those names. With the texture range naming none, every sample through an
   argument-buffer sampler, or of an argument-buffer texture with the function's own sampler, returned 0: fragment
   (implicit LOD and `level(0)`) and vertex alike (probe19), whether the sampler index was dynamic or a static `sN`.
-  Constexpr (`INLINE`) samplers, the function's own textures and samplers, and kernels (probe12) do not depend on it.
+  A texture of the function's own sampled with an argument-buffer sampler gets the base of the dynamic index from the
+  IGIL target (`s0[rH]` -> `SAMPLER_NUM, [0]`), while the rewrite moves the index to the argument-buffer range: only
+  handle 0 of a function without samplers of its own sampled anything, and nothing beside a sampler of its own.
+  Constexpr (`INLINE`) samplers, the function's own textures with their own samplers, and kernels (probe12) do not
+  depend on it.
 
 Fixtures in [tests/fixtures](tests/fixtures): `t1`, `t5`, `kab` (compute, every member kind), `ks` (AB samplers),
 `kp`/`k13-c*` (the TextureTypeEncode drop, captured without the wrapper), `k13-c7-kept` (own sampler + AB sampler,
 captured with the wrapper), `p19-*` (probe19's render functions: AB samplers in fragment and vertex programs, captured
-on the HD 4000 before the `SAMPLER_NUM` fix), `forms/` (backend acceptance of single instruction forms).
+on the HD 4000 before the `SAMPLER_NUM` fix; `p19-owntex`, `p19-vowntex`, `p19-ownboth`, the function's own texture
+with an AB sampler, captured with the host harness), `forms/` (backend acceptance of single instruction forms).
 
 ### Hardware/driver model
 
@@ -226,7 +231,9 @@ beside it as `iCBE-real.dylib`).
 - `igil_rewrite.c`, compute and resources: taint analysis (loaded values; `abt` = argument-buffer contents, followed
   through private-memory spills); texture range (`LD_UAV_TYPED u[r]` -> `LOAD t[r+tbase], 2D`; other `t[r]` offset);
   sampler range (`DCL_SAMPLER` after the function's own; `s0[r]` offset; in vertex and pixel programs the texture
-  range's `SAMPLER_NUM` names every sampler of the program, the function's own and the range); buffer range `DCL_UAVRAW u(ufix+k)` with
+  range's `SAMPLER_NUM` names every sampler of the program, the function's own and the range, and a texture of the
+  function's own that is sampled with an argument-buffer sampler names the range besides its own entries); buffer
+  range `DCL_UAVRAW u(ufix+k)` with
   `ufix = BUF_BTI - nCB - nTexDecl` (the texture range is declared whenever buffers are, to keep `ufix` low);
   constant-pointer accesses (C surface, tainted address) retargeted to `u(ufix)`.
 - `igil_rewrite.c`, graphics: traces each `C-1[...]` / `LD_RAW .., C-1` / undeclared-`u0` read back (through MOV,
@@ -346,7 +353,7 @@ weak load).
 | probe16 | inline struct in an argument buffer (kernels/k17.metal) |
 | probe17 | ASTC 8x8 upload through replaceRegion and blit, compared with libate's decode |
 | probe18 | `probe18 [N]`: N textures and render pipelines made and released; prints how many were freed and the footprint change |
-| probe19 | render: AB samplers in fragment (implicit LOD, `level(0)`) and vertex functions, linear and nearest; two ABs; an AB texture with the function's own sampler; own-sampler controls at slots 0, 9, 10, 15 |
+| probe19 | render: AB samplers in fragment (implicit LOD, `level(0)`) and vertex functions, linear and nearest; two ABs; an AB texture with the function's own sampler; the function's own texture with an AB sampler (handles 0 and 1, fragment and vertex, beside a sampler of its own); own-sampler controls at slots 0, 9, 10, 15. A case fails on a wrong or non-finite pixel and on a command buffer that does not complete |
 | webgpu-check.html | Safari: WebGPU compute (storage buffer) and render (uniform bind group), read back and checked; open it from a file |
 
 ## Open problems

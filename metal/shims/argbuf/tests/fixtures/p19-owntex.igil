@@ -1,0 +1,58 @@
+
+	PIXELSHADER owntexab
+
+	VERSION_3_0
+
+	DCL_RESOURCE t0, 2D, FLOAT =
+	{
+	  KERNEL_ARGUMENT, 0,
+	  LOCATION_INDEX, 0, 0,
+	  EMULATION_ARGUMENT, FALSE,
+	  SAMPLER_NUM, [0]
+	};
+
+	DCL_CONSTANTBUFFER C0=
+	{
+	  KERNEL_ARGUMENT, 1,
+	  LOCATION_INDEX, 0, 0,
+	  EMULATION_ARGUMENT, FALSE,
+	  STRIDE, 4, 4
+	};
+
+	DCL_TEMPS r0..r20;
+	DCL_OUTPUT o0.xyzw, PRIMARYCOLOR, 0;
+
+
+
+	DCL_EARLY_DEPTH_STENCIL_TEST_MODE NORMAL;
+
+
+	MOV r20.x, 1;
+	LD_RAW r7, 0, C0;
+	MOV r1.x, r7.x;
+	MOV r2.x, r1.x;
+	MOV r3.x, 0;
+
+	LOOP;
+	GET_VALUE_FROM_FIRST_ACTIVE_LANE r8.x, r2.x;
+	MOV r9.x, 0x00000000;
+	MOV r10.x, 0x3F000000;
+	MOV r11.x, 0x3F200000;
+	MOV_SWZ r12, r11.x, r10.x, r9.x, r9.x;
+	MOV r13.x, 0;
+	SAMPLE r4, r12(0, 0, 0), t0, s0[r8.x], 2D;
+	ICMP.ne r16.x, r8.x, r1.x;
+	AND r16.x, r16.x, 0x1;
+	MOV r20.x, r16.x;
+	BREAK_CND.z r16.x;
+	ENDLOOP;
+
+	MOV r20.x, 1;
+	MOV r17.x, r4.x;
+	MOV r18.x, 0x3F800000;
+	MOV r19.x, 0x00000000;
+	MOV_SWZ r0, r17.x, r19.x, r19.x, r18.x;
+	MOV o0.xyzw, r0.xyzw;
+	RET;
+
+	END
