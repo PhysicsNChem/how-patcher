@@ -18,8 +18,8 @@
       "path": "store/artifacts/metallib-repairs-26A428-20261111-cba35649865e"
     },
     "golden/26B131": {
-      "sha256": "f69528ea42e4f5de1e733d34ec375f361da17446d4a274f4b0d007c4cc47554d",
-      "path": "store/artifacts/metallib-repairs-20261207-f401c6db951b/payload",
+      "sha256": "575d7c9269eb93a2deee56a93a092100fc17ecdf64984fdcdeb94377be7962ea",
+      "path": "store/artifacts/metallib-repairs-20261213-b2530a460acf/payload",
       "hash_scope": "without"
     }
   }

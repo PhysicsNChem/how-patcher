@@ -11,8 +11,8 @@
   "reason": "iCBE.dylib (our wrapper, src/compiler/icbe_wrap.c) and libargbuf.dylib compiled from src/shims/argbuf; iCBE-real.dylib is Apple's repaired iCBE and is made on the Mac",
   "pins": {
     "25G342": {
-      "sha256": "3b7d403238bab0979798b8ebece175f1c08c32719bb8f3c42d7cb52c6b74d3b6",
-      "path": "store/artifacts/metal-argbuf-26B131-20261120-f60029d7",
+      "sha256": "3bfc7972c958c5effda7d50c227dc6d809485ea1285d0b150751014fafc3c952",
+      "path": "store/artifacts/metal-argbuf-26B131-20261213-48e49b8e",
       "hash_scope": "release-files"
     }
   }

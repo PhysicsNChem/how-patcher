@@ -33,9 +33,9 @@ when it is stale. `patches.py manifest --record RUN` adds a build, `--laptop NAM
 | golden-gate-launchd-warm | 4aa72c666c38 | product | oclp-hook | yes | beta-v0.0.1, blank, dev-beta-v0.0.1, dev-generic, dev-ssh-alpha-v0.1.0, generic, golden-gate-26B131 | - |
 | golden-gate-live-text-service | bbe6342b76f8 | product | post | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | - |
 | golden-gate-live-text-shared | 265504544feb | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | live_text_framework ad6b038f framework (hao-patcher 97ffe711) |
-| golden-gate-metal-argbuf | b2d4b229bde2 | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | metal_argbuf 3b7d4032 metal-argbuf-26B131-20261120-f60029d7 (hao-patcher 29c79006) |
+| golden-gate-metal-argbuf | 20bc0cc1663f | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | metal_argbuf 3bfc7972 metal-argbuf-26B131-20261213-48e49b8e (hao-patcher 29c79006) |
 | golden-gate-metal-framebuffer | bc01e6a22ba8 | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | metal_framebuffer 4c99539d metal-framebuffer-20261208-53f1c0cf6529 (hao-patcher 931892ec) |
-| golden-gate-metal-libraries | 180d580bb913 | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | metallib_repairs_golden_gate f69528ea payload; metal_quad_runtime_golden_gate d0f0f4e3 metal-ballot-runtime-26A428-20261106-e22a06e77430 (hao-patcher 177dc8a1) |
+| golden-gate-metal-libraries | 138750f24014 | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | metallib_repairs_golden_gate 575d7c92 payload; metal_quad_runtime_golden_gate d0f0f4e3 metal-ballot-runtime-26A428-20261106-e22a06e77430 (hao-patcher 177dc8a1) |
 | golden-gate-metal27 | a3a03bfe7846 | dev | oclp-hook | yes | - | metal27_installed 83a18c54 metal27-installed-20261201-0c000aac7677 (hao-patcher b98a0d65) |
 | golden-gate-model-gates-mbp92 | dcae59483e25 | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | - |
 | golden-gate-native-identities | b803396d6ac6 | product | oclp-hook | yes | beta-v0.0.1, blank, dev-beta-v0.0.1, dev-generic, dev-ssh-alpha-v0.1.0, generic, golden-gate-26B131 | golden_gate_userspace 060bd378 payload |
@@ -53,7 +53,7 @@ when it is stale. `patches.py manifest --record RUN` adds a build, `--laptop NAM
 | hao-runtime | 17124b5b8c40 | product | oclp-hook | yes | blank, dev-generic, dev-ssh-alpha-v0.1.0, generic, golden-gate-26B131 | hao_runtime 2c44ef8d payload |
 | hao-runtime-fold-catalog | 44dcc7d533f5 | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1 | hao_runtime_fold_catalog afca0220 payload |
 | metal-compiler-compat | a2c286870152 | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | metal_compiler_compat f6ce2899 compiler-service (hao-patcher 97ffe711) |
-| metalold-selectors | 59945c1081e4 | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | metalold_selectors 7075829d metalold-selectors-20261105-03d169d7ddae (hao-patcher 789a8c7d) |
+| metalold-selectors | 207c045dfe4d | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | metalold_selectors 87701026 metalold-selectors-20261213-ea399bf3959b (hao-patcher 789a8c7d) |
 | oclp-audio-modern | a2dce23fb556 | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | - |
 | oclp-intel-hd4000 | 84fe6b6c12eb | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | - |
 | oclp-metal-3802 | 8cde2cd67ce3 | product | oclp-hook | yes | beta-v0.0.1, dev-beta-v0.0.1, dev-ssh-alpha-v0.1.0, golden-gate-26B131 | - |
@@ -168,7 +168,7 @@ when it is stale. `patches.py manifest --record RUN` adds a build, `--laptop NAM
   - `usr/lib/hao-live-text/libhao_input_coherence.dylib`: from hao (row live_text_framework)
   - `usr/lib/hao-live-text/build.json`: from hao (row live_text_framework)
   - `usr/lib/libhelloblur.dylib`: edited (1 edit) from hao (libhelloblur)
-- **golden-gate-metal-argbuf** b2d4b229bde2
+- **golden-gate-metal-argbuf** 20bc0cc1663f
   - `System/Library/Extensions/AppleIntelHD4000GraphicsMTLDriver.bundle/Contents/MacOS/libargbuf.dylib`: from hao (row metal_argbuf)
   - `System/Library/Extensions/AppleIntelHD4000GraphicsGLDriver.bundle/Contents/MacOS/iCBE.dylib`: from hao (row metal_argbuf)
   - `System/Library/Extensions/AppleIntelHD4000GraphicsGLDriver.bundle/Contents/MacOS/iCBE-real.dylib`: from hao (row metal_argbuf)
@@ -176,8 +176,8 @@ when it is stale. `patches.py manifest --record RUN` adds a build, `--laptop NAM
 - **golden-gate-metal-framebuffer** bc01e6a22ba8
   - `usr/lib/libmetal-framebuffer.dylib`: from hao (row metal_framebuffer)
   - `System/Library/Extensions/AppleIntelHD4000GraphicsMTLDriver.bundle/Contents/MacOS/AppleIntelHD4000GraphicsMTLDriver`: edited (1 edit) from oclp (AppleIntelHD4000GraphicsMTLDriver)
-- **golden-gate-metal-libraries** 180d580bb913
-  - 11 files under `System/`, from hao (row metallib_repairs_golden_gate)
+- **golden-gate-metal-libraries** 138750f24014
+  - 21 files under `System/`, from hao (row metallib_repairs_golden_gate)
   - `System/Library/Extensions/AppleIntelGraphicsShared.bundle/Contents/Resources/runtime.igil64.split`: from hao (row metal_quad_runtime_golden_gate)
   - `System/Library/Extensions/AppleIntelHD4000GraphicsGLDriver.bundle/Contents/MacOS/iCBE.dylib`: from hao (row metal_quad_runtime_golden_gate)
 - **golden-gate-metal27** a3a03bfe7846
@@ -281,7 +281,7 @@ when it is stale. `patches.py manifest --record RUN` adds a build, `--laptop NAM
   - `System/Library/Frameworks/Metal.framework/Versions/A/XPCServices/MTLCompilerService.xpc/Contents/MacOS/MTLCompilerService`: from hao (row metal_compiler_compat)
   - `System/Library/PrivateFrameworks/MTLCompiler.framework/Versions/3802/Libraries/libhaoMetalCompilerCompat.dylib`: from hao (row metal_compiler_compat)
   - `System/Library/PrivateFrameworks/GPUCompiler.framework/Versions/31001/Libraries/libLLVM.dylib`: edited (1 edit) from oclp (GPUCompiler 31001)
-- **metalold-selectors** 59945c1081e4
+- **metalold-selectors** 207c045dfe4d
   - `usr/lib/libmetalold-selectors.dylib`: from hao (row metalold_selectors)
   - `System/Library/Extensions/AppleIntelHD4000GraphicsMTLDriver.bundle/Contents/MacOS/AppleIntelHD4000GraphicsMTLDriver`: edited (1 edit) from oclp (AppleIntelHD4000GraphicsMTLDriver)
 - **oclp-audio-modern** a2dce23fb556
@@ -631,7 +631,7 @@ one (section 1).
 | metal_framebuffer | 166aa56b* | 166aa56b* | 166aa56b* | 166aa56b* | 166aa56b* | 166aa56b* | 166aa56b* | 166aa56b* | 166aa56b* | 6dba1ab6* | 6dba1ab6* | 107a877d* | 107a877d* | 107a877d* | 107a877d* |
 | metal_quad_runtime_golden_gate | d0f0f4e3 | d0f0f4e3 | d0f0f4e3 | d0f0f4e3 | d0f0f4e3 | d0f0f4e3 | d0f0f4e3 | d0f0f4e3 | d0f0f4e3 | d0f0f4e3 | d0f0f4e3 | d0f0f4e3 | d0f0f4e3 | d0f0f4e3 | d0f0f4e3 |
 | metallib_repairs_golden_gate | 969f39b2* | 969f39b2* | 969f39b2* | 969f39b2* | 969f39b2* | 969f39b2* | 969f39b2* | 969f39b2* | 969f39b2* | 969f39b2* | 969f39b2* | 969f39b2* | 969f39b2* | 969f39b2* | 969f39b2* |
-| metalold_selectors | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | 7075829d |
+| metalold_selectors | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | c9d748d7* | 7075829d* |
 | oclp_hardware | b8d2c7e4* | b8d2c7e4* | b8d2c7e4* | b8d2c7e4* | b8d2c7e4* | b8d2c7e4* | b8d2c7e4* | b8d2c7e4* | b8d2c7e4* | b8d2c7e4* | b8d2c7e4* | b8d2c7e4* | b8d2c7e4* | b8d2c7e4* | b8d2c7e4* |
 | opencore_release | 2608743a | 2608743a | 2608743a | 2608743a | 2608743a | 2608743a | 2608743a | 2608743a | 2608743a | 2608743a | 2608743a | 2608743a | 2608743a | 2608743a | 2608743a |
 | psp_2.0.5 | 1c290781 | 1c290781 | 1c290781 | 1c290781 | 1c290781 | 1c290781 | 1c290781 | 1c290781 | 1c290781 | 1c290781 | 1c290781 | 1c290781 | 1c290781 | 1c290781 | 1c290781 |
@@ -693,10 +693,11 @@ Image 8fb92d5, pushed 2026-11-14 10:11:23 (built 2026-11-14 09:13 from d970c5b3,
 - row kernel_repair_binding dbee7b9b is in no image yet (images have 461f3fc8, 8f87fb25).
 - row kernel_repair_efi 6536d493 is in no image yet (images have acc92dff, da6f167f).
 - row live_text_framework ad6b038f is in no image yet (images have 4434cab6, 69126df9, 99675b0a, ebc8535d).
-- row metal_argbuf 3b7d4032 is in no image yet (images have 144f8ca3, 9de18945, d43d2253).
+- row metal_argbuf 3bfc7972 is in no image yet (images have 144f8ca3, 9de18945, d43d2253).
 - row metal_compiler_compat f6ce2899 is in no image yet (images have 66e1e6dd, 954ee9d0, e4780509).
 - row metal_framebuffer 4c99539d is in no image yet (images have 107a877d, 166aa56b, 6dba1ab6).
-- row metallib_repairs_golden_gate f69528ea is in no image yet (images have 969f39b2).
+- row metallib_repairs_golden_gate 575d7c92 is in no image yet (images have 969f39b2).
+- row metalold_selectors 87701026 is in no image yet (images have 7075829d, c9d748d7).
 - row oclp_hardware 8598a8f5 is in no image yet (images have b8d2c7e4).
 - row rebuilt_cache 22489f4a is in no image yet (images have a8a847b6).
 - row rebuilt_cache_catalog bdc91744 is in no image yet (images have d56244ea).

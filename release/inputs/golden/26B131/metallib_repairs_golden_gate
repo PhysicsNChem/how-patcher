@@ -1,4 +1,5 @@
-# Repaired Golden Gate metallibs made by src/cache/metallib/metallib from 26B131, including VectorKit, AlloyCommon, VFX and SceneKit (macOS and iOSSupport) (SOURCES names the System libraries they replace).
+# Repaired Golden Gate metallibs made by metal/shaders/metallib/metallib from 26B131: the macOS libraries (MPS, RenderBox, MetalFX, CoreRE, Tungsten, VectorKit, AlloyCommon, VFX, SceneKit) and every iOSSupport library the golden-gate recipe changes (SOURCES names the System libraries they replace).
 # hash: without build.json  # build records and intermediates: a remake of the same payload matches
 # Made 2026-12-07 by src/build metallib-repairs at 6f344f87 (tile_memory.py): only VectorKit's default.metallib differs from the row before it; the other ten libraries are byte for byte.
-f69528ea42e4f5de1e733d34ec375f361da17446d4a274f4b0d007c4cc47554d store/artifacts/metallib-repairs-20261207-f401c6db951b/payload
+# Made 2026-12-13 by release/build/build metallib-repairs --check at 48e49b8e: adds the 10 iOSSupport libraries the recipe changes (ARKit, AvatarKit, CinematicUtil, CookingKit, Portrait, TSReading x2, Tungsten, VFX, WeatherUI); the 11 libraries before are byte for byte.
+575d7c9269eb93a2deee56a93a092100fc17ecdf64984fdcdeb94377be7962ea store/artifacts/metallib-repairs-20261213-b2530a460acf/payload

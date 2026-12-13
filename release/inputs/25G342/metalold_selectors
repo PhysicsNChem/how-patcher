@@ -1,4 +1,6 @@
 # Metal selectors shim for OCLP's MetalOld stack, made by src/build metalold-selectors.
 # 20261118: hash and publish only the dylib (build.json carries the build's commit and date); the folder is unchanged.
+# 20261213 (48e49b8e): Swift's async command-buffer waits answered on MetalOld's command buffers (only the wrapper's
+# stubs replaced; each wait on a serial queue of its own). release/build/build metalold-selectors --check --artifact.
 # hash: release-files  (lock.py scope(): the published files plus the made-on-Mac ones, release-classes.json)
-7075829d542cf44e6ef26adb507f9368ecde098c77616a0eb80e0e5c15222c7e store/artifacts/metalold-selectors-20261105-03d169d7ddae
+877010266696cce1c44f1afd59f287f7c9a3fe491f9032d4f30b58df45058d4f store/artifacts/metalold-selectors-20261213-ea399bf3959b

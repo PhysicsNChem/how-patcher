@@ -147,6 +147,96 @@
       }
     },
     {
+      "to": "System/iOSSupport/System/Library/Frameworks/ARKit.framework/Versions/A/Resources/default.metallib",
+      "from": "artifact:metallib_repairs_golden_gate",
+      "origin": {
+        "kind": "hao",
+        "row": "metallib_repairs_golden_gate",
+        "note": "the build's own library, already rewritten by src/cache/metallib (profiles/metallib-repairs-golden-gate.txt) so the HD 4000 compiler accepts it; installed whole, and only over the System library its SOURCES line names (or OCLP's copy on the same build)"
+      }
+    },
+    {
+      "to": "System/iOSSupport/System/Library/PrivateFrameworks/AvatarKit.framework/Versions/A/Resources/default.metallib",
+      "from": "artifact:metallib_repairs_golden_gate",
+      "origin": {
+        "kind": "hao",
+        "row": "metallib_repairs_golden_gate",
+        "note": "the build's own library, already rewritten by src/cache/metallib (profiles/metallib-repairs-golden-gate.txt) so the HD 4000 compiler accepts it; installed whole, and only over the System library its SOURCES line names (or OCLP's copy on the same build)"
+      }
+    },
+    {
+      "to": "System/iOSSupport/System/Library/PrivateFrameworks/CinematicUtil.framework/Versions/A/Resources/default.metallib",
+      "from": "artifact:metallib_repairs_golden_gate",
+      "origin": {
+        "kind": "hao",
+        "row": "metallib_repairs_golden_gate",
+        "note": "the build's own library, already rewritten by src/cache/metallib (profiles/metallib-repairs-golden-gate.txt) so the HD 4000 compiler accepts it; installed whole, and only over the System library its SOURCES line names (or OCLP's copy on the same build)"
+      }
+    },
+    {
+      "to": "System/iOSSupport/System/Library/PrivateFrameworks/CookingKit.framework/Versions/A/Resources/default.metallib",
+      "from": "artifact:metallib_repairs_golden_gate",
+      "origin": {
+        "kind": "hao",
+        "row": "metallib_repairs_golden_gate",
+        "note": "the build's own library, already rewritten by src/cache/metallib (profiles/metallib-repairs-golden-gate.txt) so the HD 4000 compiler accepts it; installed whole, and only over the System library its SOURCES line names (or OCLP's copy on the same build)"
+      }
+    },
+    {
+      "to": "System/iOSSupport/System/Library/PrivateFrameworks/Portrait.framework/Versions/A/Resources/default.metallib",
+      "from": "artifact:metallib_repairs_golden_gate",
+      "origin": {
+        "kind": "hao",
+        "row": "metallib_repairs_golden_gate",
+        "note": "the build's own library, already rewritten by src/cache/metallib (profiles/metallib-repairs-golden-gate.txt) so the HD 4000 compiler accepts it; installed whole, and only over the System library its SOURCES line names (or OCLP's copy on the same build)"
+      }
+    },
+    {
+      "to": "System/iOSSupport/System/Library/PrivateFrameworks/TSReading.framework/Versions/A/Resources/KeynoteMetalLibrary.metallib",
+      "from": "artifact:metallib_repairs_golden_gate",
+      "origin": {
+        "kind": "hao",
+        "row": "metallib_repairs_golden_gate",
+        "note": "the build's own library, already rewritten by src/cache/metallib (profiles/metallib-repairs-golden-gate.txt) so the HD 4000 compiler accepts it; installed whole, and only over the System library its SOURCES line names (or OCLP's copy on the same build)"
+      }
+    },
+    {
+      "to": "System/iOSSupport/System/Library/PrivateFrameworks/TSReading.framework/Versions/A/Resources/TSDDefaultMetalLibrary.metallib",
+      "from": "artifact:metallib_repairs_golden_gate",
+      "origin": {
+        "kind": "hao",
+        "row": "metallib_repairs_golden_gate",
+        "note": "the build's own library, already rewritten by src/cache/metallib (profiles/metallib-repairs-golden-gate.txt) so the HD 4000 compiler accepts it; installed whole, and only over the System library its SOURCES line names (or OCLP's copy on the same build)"
+      }
+    },
+    {
+      "to": "System/iOSSupport/System/Library/PrivateFrameworks/Tungsten.framework/Versions/A/Resources/default.metallib",
+      "from": "artifact:metallib_repairs_golden_gate",
+      "origin": {
+        "kind": "hao",
+        "row": "metallib_repairs_golden_gate",
+        "note": "the build's own library, already rewritten by src/cache/metallib (profiles/metallib-repairs-golden-gate.txt) so the HD 4000 compiler accepts it; installed whole, and only over the System library its SOURCES line names (or OCLP's copy on the same build)"
+      }
+    },
+    {
+      "to": "System/iOSSupport/System/Library/PrivateFrameworks/VFX.framework/Versions/A/Resources/default.metallib",
+      "from": "artifact:metallib_repairs_golden_gate",
+      "origin": {
+        "kind": "hao",
+        "row": "metallib_repairs_golden_gate",
+        "note": "the build's own library, already rewritten by src/cache/metallib (profiles/metallib-repairs-golden-gate.txt) so the HD 4000 compiler accepts it; installed whole, and only over the System library its SOURCES line names (or OCLP's copy on the same build)"
+      }
+    },
+    {
+      "to": "System/iOSSupport/System/Library/PrivateFrameworks/WeatherUI.framework/Versions/A/Resources/default.metallib",
+      "from": "artifact:metallib_repairs_golden_gate",
+      "origin": {
+        "kind": "hao",
+        "row": "metallib_repairs_golden_gate",
+        "note": "the build's own library, already rewritten by src/cache/metallib (profiles/metallib-repairs-golden-gate.txt) so the HD 4000 compiler accepts it; installed whole, and only over the System library its SOURCES line names (or OCLP's copy on the same build)"
+      }
+    },
+    {
       "to": "System/Library/Extensions/AppleIntelGraphicsShared.bundle/Contents/Resources/runtime.igil64.split",
       "from": "artifact:metal_quad_runtime_golden_gate",
       "origin": {
