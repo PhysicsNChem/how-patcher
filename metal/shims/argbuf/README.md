@@ -280,6 +280,21 @@ like `metalold-selectors`), or injected into a test program (`DYLD_INSERT_LIBRAR
   `AGB_ASTC_KEEP_UNSUPPORTED=1` (the device keeps MetalOld's `isASTCPixelFormatsSupported` NO), `AGB_TRACE_TEXTURES=1` (log every texture descriptor), `AGB_SURVEY=1` (log every texture,
   pipeline and pass shape once), `AGB_KEEP_TARGET_STORAGE=1` (no Private adaptation), `AGB_KEEP_DEPTH_STENCIL=1` (no
   packed depth/stencil). `open -a App --env VAR=1` passes one to an app.
+- Frame trace ([trace.m](src/device/trace.m); nothing is installed without it): `AGB_TRACE_FRAMES=DELAY,COUNT` writes
+  the render work of COUNT command buffers, the first that open a render pass DELAY seconds or more after install, to
+  `NSTemporaryDirectory()/agb-frames-PID.txt` (logged once; a sandboxed app's container `Data/tmp`): every pass
+  (attachments, load/store, clear values), every state change in call order (pipeline with its label, functions,
+  blend and formats; depth/stencil state; raster state; viewport, scissor; buffers with their first bytes; textures;
+  samplers), the argument buffers each draw binds (slot, argument index, kind, offset, handle, the 8 bytes in memory,
+  the resource recorded) and each draw's first four arguments. At commit the passes' single-sample color attachments
+  are read back beside it (`agb-frames-PID-C<n>-<texture>-<w>x<h>-f<format>.raw`). Experiments, in traced command
+  buffers only: `AGB_TRACE_SKIP=TEXT` (draws whose pipeline description contains TEXT are not made),
+  `AGB_TRACE_SOLID=TEXT` (such pipelines get a fragment function returning opaque magenta, no blending;
+  `AGB_TRACE_SOLID_SRC=MSL` replaces it with `agb_trace_fragment` from that source, e.g. a `[[stage_in]]` struct with
+  the vertex outputs' member names), `AGB_TRACE_DEPTH=always`, `AGB_TRACE_READ=TEXT` (also read back textures whose
+  label contains TEXT), `AGB_TRACE_WHITE=TEXT` (bind an opaque white texture instead of those). This is how Weather's
+  empty cloud pass was taken apart (2026-12-13): coverage with SOLID, vertex outputs with SOLID_SRC, texture contents
+  with READ and WHITE, then argument-buffer sampling with SOLID_SRC shaders.
 
 ## Build and test
 
@@ -362,5 +377,6 @@ weak load).
 | `src/compiler/igil_rewrite.[ch]`, `igil_tool.c` | the IGIL rewrite (pure text, host-testable) and its CLI |
 | `src/compiler/air_hook.[ch]`, `air_pass.c` | PassManager::run rebinding, TextureTypeEncode wrapper, AIR legalization |
 | `src/device/argbuf.m`, `argbuf_tramp.s` | device side |
+| `src/device/trace.m` | frame trace (`AGB_TRACE_FRAMES`) |
 | `probes/probe*.m`, `kernels/*.metal` | GPU programs and harness kernels |
 | `tests/` | host tests and captured IGIL fixtures |

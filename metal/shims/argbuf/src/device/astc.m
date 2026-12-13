@@ -98,6 +98,8 @@ static int from_stack(uintptr_t pc) {
     return 0;
 }
 static char formatKey;   // the ASTC pixel format the app asked for, on the texture
+NSUInteger agb_astc_app_format(id tex);   // that format, or 0 (trace.m)
+NSUInteger agb_astc_app_format(id tex) { return tex ? [objc_getAssociatedObject(tex, &formatKey) unsignedIntegerValue] : 0; }
 
 // The texture-class hooks go on the first time a class makes an ASTC texture. Each method is hooked once: a class that
 // inherits an already hooked method (a second texture class, a subclass) keeps it, since a second hook would decode

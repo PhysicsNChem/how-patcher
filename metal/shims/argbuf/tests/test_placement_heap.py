@@ -23,7 +23,7 @@ class PlacementHeap(unittest.TestCase):
             lib, probe = Path(t) / 'libargbuf.dylib', Path(t) / Path(probe_src).stem
             subprocess.run(['xcrun', 'clang', *X86, '-fobjc-arc', '-O1', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter',
                             '-Wno-protocol', '-Wno-mismatched-parameter-types', '-Wl,-no_warn_inits', '-dynamiclib',
-                            str(SRC / 'argbuf.m'), str(SRC / 'astc.m'), str(SRC / 'heap.m'), str(SRC / 'argbuf_tramp.s'),
+                            str(SRC / 'argbuf.m'), str(SRC / 'astc.m'), str(SRC / 'heap.m'), str(SRC / 'trace.m'), str(SRC / 'argbuf_tramp.s'),
                             '-framework', 'Foundation', '-framework', 'Metal', '-late', '-o', str(lib)], check=True)
             subprocess.run(['xcrun', 'clang', *X86, '-fobjc-arc', str(HERE / probe_src), str(lib),
                             '-framework', 'Foundation', '-framework', 'Metal', '-o', str(probe)], check=True)

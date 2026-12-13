@@ -434,20 +434,77 @@ typedef struct { SEL sel; IMP imp; int render; } AGBHook;
 static AGBHook g_hooks[64];
 static int g_nhooks;
 
-IMP agb_pre(id self, SEL _cmd);
-IMP agb_pre(id self, SEL _cmd) {
+// AGB_TRACE_FRAMES (trace.m): the argument buffers a traced draw binds, the first time each (stage, index, buffer,
+// offset) is bound in an encoder: every slot's argument index, kind, offset, handle, the 8 bytes in memory there and
+// the resource recorded for it, nested argument buffers below their pointer.
+extern BOOL g_agb_trace;
+BOOL agb_trace_skip(id enc);
+static void agb_skipped(void) {}
+NSString *agb_trace_encoder(id enc);
+void agb_trace_write(NSString *tag, NSString *line);
+NSString *agb_trace_res(id r);
+NSString *agb_trace_hex(const void *p, NSUInteger n);
+static char tracedKey;
+static void trace_instance(NSString *tag, NSString *where, id buffer, NSUInteger offset, AGBInstance *inst, int depth) {
+    static const char *const kinds[] = { "none", "tex", "buf", "samp", "const", "other" };
+    AGBLayout *l = inst->layout; NSUInteger n = [l count];
+    const uint8_t *base = [(id<MTLBuffer>)buffer contents]; if (base) base += offset;
+    agb_trace_write(tag, [NSString stringWithFormat:@"%@ argument buffer %p+%lu length %lu layout %@", where, buffer, (unsigned long)offset,
+                          (unsigned long)l->length, l->key]);
+    NSMutableDictionary<NSNumber *, NSNumber *> *argIndex = [NSMutableDictionary new];
+    [l->slotForIndex enumerateKeysAndObjectsUsingBlock:^(NSNumber *idx, NSNumber *slot, BOOL *stop) { argIndex[slot] = idx; }];
+    const NSUInteger *offs = inst->offs.bytes;
+    for (NSUInteger i = 0; i < n; i++) {
+        AGBSlot *s = [l slot:i]; id r = inst->res[i]; if (r == NSNull.null) r = nil;
+        uint64_t v = 0; BOOL inside = base && s->offset + 8 <= l->length; if (inside) memcpy(&v, base + s->offset, 8);
+        NSString *what = s->kind == K_CONST
+            ? (base && s->offset < l->length ? [@"bytes " stringByAppendingString:agb_trace_hex(base + s->offset, MIN((NSUInteger)16, l->length - s->offset))] : @"")
+            : [NSString stringWithFormat:@"%@%@", agb_trace_res(r), s->kind == K_BUF ? [NSString stringWithFormat:@" +%lu", (unsigned long)offs[i]] : @""];
+        agb_trace_write(tag, [NSString stringWithFormat:@"  [%@] %s +%u handle %d mem %@ %@", argIndex[@(i)], kinds[s->kind < 6 ? s->kind : 0], s->offset,
+                              s->handle, inside ? [NSString stringWithFormat:@"%llx", v] : @"-", what]);
+        if (s->kind == K_BUF && r && depth < AGB_MAX_DEPTH) {
+            AGBInstance *ni = instanceAt(r, offs[i]);
+            if (ni) trace_instance(tag, [NSString stringWithFormat:@"%@ > [%@]", where, argIndex[@(i)]], r, offs[i], ni, depth + 1);
+        }
+    }
+}
+static void trace_draw(id enc, SEL sel, AGBEncState *st, int render, uintptr_t a2, uintptr_t a3, uintptr_t a4, uintptr_t a5) {
+    NSString *tag = agb_trace_encoder(enc); if (!tag) return;
+    @autoreleasepool {
+        NSMutableSet *seen = objc_getAssociatedObject(enc, &tracedKey);
+        if (!seen) { seen = [NSMutableSet new]; objc_setAssociatedObject(enc, &tracedKey, seen, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+        for (int stage = render ? 1 : 0; st && stage <= (render ? 2 : 0); stage++)
+            for (int i = 0; i < AGB_API_BUFFERS; i++) {
+                id b = st->bufs[stage][i]; if (!b) continue;
+                AGBInstance *inst = instanceAt(b, st->offs[stage][i]); if (!inst) continue;
+                NSString *k = [NSString stringWithFormat:@"%d %d %p %lu", stage, i, b, (unsigned long)st->offs[stage][i]];
+                if ([seen containsObject:k]) continue;
+                [seen addObject:k];
+                trace_instance(tag, [NSString stringWithFormat:@"%c[%d]", "cvf"[stage], i], b, st->offs[stage][i], inst, 0);
+            }
+        agb_trace_write(tag, [NSString stringWithFormat:@"draw %s %lu %lu %lu %lu", sel_getName(sel), (unsigned long)a2, (unsigned long)a3,
+                              (unsigned long)a4, (unsigned long)a5]);
+    }
+}
+
+// a2..a5: the draw's own first four arguments, still in their registers (argbuf_tramp.s changes none before the call)
+IMP agb_pre(id self, SEL _cmd, uintptr_t a2, uintptr_t a3, uintptr_t a4, uintptr_t a5);
+IMP agb_pre(id self, SEL _cmd, uintptr_t a2, uintptr_t a3, uintptr_t a4, uintptr_t a5) {
     IMP orig = NULL; int render = 0;
     for (int i = 0; i < g_nhooks; i++) if (g_hooks[i].sel == _cmd) { orig = g_hooks[i].imp; render = g_hooks[i].render; break; }
     if (!orig) { agb_log("no original for %s", sel_getName(_cmd)); abort(); }
     AGBEncState *st = stateOf(self, NO);
-    if (!st) return orig;
-    @autoreleasepool {
+    if (st) @autoreleasepool {
         for (int stage = render ? 1 : 0; stage <= (render ? 2 : 0); stage++)
             for (int i = 0; i < AGB_API_BUFFERS; i++) {
                 id b = st->bufs[stage][i]; if (!b) continue;
                 AGBInstance *inst = instanceAt(b, st->offs[stage][i]);
                 if (inst) bindInstance(self, st, stage, inst, 0);
             }
+    }
+    if (g_agb_trace) {
+        trace_draw(self, _cmd, st, render, a2, a3, a4, a5);
+        if (agb_trace_skip(self)) return (IMP)agb_skipped;   // AGB_TRACE_SKIP: every draw/dispatch returns void
     }
     return orig;
 }
@@ -797,6 +854,7 @@ void agb_legacy_install(Class dev, Class cb, Class tex) {
 
 void agb_astc_install(Class device, Class heap, Class blit, void (*log)(const char *, ...));
 void agb_placement_install(Class device, Class render, Class compute, void (*log)(const char *, ...));
+void agb_trace_install(Class dev, Class cb, Class rce, void (*log)(const char *, ...));
 void agb_install(void);
 void agb_install(void) {
     static dispatch_once_t once;
@@ -826,6 +884,7 @@ void agb_install(void) {
         agb_legacy_install(dev, NSClassFromString(@"MTLIGAccelCommandBuffer"), NSClassFromString(@"MTLIGAccelTexture"));
         agb_placement_install(dev, rce, cce, agb_log);
         if (getenv("AGB_TRACE_TEXTURES")) traceTextures(dev);
+        agb_trace_install(dev, NSClassFromString(@"MTLIGAccelCommandBuffer"), rce, agb_log);   // only with AGB_TRACE_FRAMES
         agb_log("installed: textures %d..%d, buffers %d..%d (BTI %d), samplers %d..%d, %d draw/dispatch selectors",
                 AGB_TEX_SLOT, AGB_TEX_SLOT + AGB_TEX_COUNT - 1, AGB_BUF_SLOT, AGB_BUF_SLOT + AGB_BUF_COUNT - 1, AGB_BUF_BTI,
                 AGB_SAMP_SLOT, AGB_SAMP_SLOT + AGB_SAMP_COUNT - 1, g_nhooks);
