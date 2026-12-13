@@ -460,8 +460,11 @@ static void trace_instance(NSString *tag, NSString *where, id buffer, NSUInteger
         NSString *what = s->kind == K_CONST
             ? (base && s->offset < l->length ? [@"bytes " stringByAppendingString:agb_trace_hex(base + s->offset, MIN((NSUInteger)16, l->length - s->offset))] : @"")
             : [NSString stringWithFormat:@"%@%@", agb_trace_res(r), s->kind == K_BUF ? [NSString stringWithFormat:@" +%lu", (unsigned long)offs[i]] : @""];
-        agb_trace_write(tag, [NSString stringWithFormat:@"  [%@] %s +%u handle %d mem %@ %@", argIndex[@(i)], kinds[s->kind < 6 ? s->kind : 0], s->offset,
-                              s->handle, inside ? [NSString stringWithFormat:@"%llx", v] : @"-", what]);
+        // a texture's or buffer's handle belongs to the layout slot; a sampler's to the sampler state stored in this
+        // instance (samplerHandle, recorded in offs), the layout slot has none
+        long handle = s->kind == K_SAMP ? (r ? (long)(int32_t)offs[i] : -1) : (long)s->handle;
+        agb_trace_write(tag, [NSString stringWithFormat:@"  [%@] %s +%u handle %ld mem %@ %@", argIndex[@(i)], kinds[s->kind < 6 ? s->kind : 0], s->offset,
+                              handle, inside ? [NSString stringWithFormat:@"%llx", v] : @"-", what]);
         if (s->kind == K_BUF && r && depth < AGB_MAX_DEPTH) {
             AGBInstance *ni = instanceAt(r, offs[i]);
             if (ni) trace_instance(tag, [NSString stringWithFormat:@"%@ > [%@]", where, argIndex[@(i)]], r, offs[i], ni, depth + 1);

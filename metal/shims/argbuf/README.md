@@ -292,8 +292,8 @@ like `metalold-selectors`), or injected into a test program (`DYLD_INSERT_LIBRAR
   `NSTemporaryDirectory()/agb-frames-PID.txt` (logged once; a sandboxed app's container `Data/tmp`): every pass
   (attachments, load/store, clear values), every state change in call order (pipeline with its label, functions,
   blend and formats; depth/stencil state; raster state; viewport, scissor; buffers with their first bytes; textures;
-  samplers), the argument buffers each draw binds (slot, argument index, kind, offset, handle, the 8 bytes in memory,
-  the resource recorded) and each draw's first four arguments. At commit the passes' single-sample color attachments
+  samplers), the argument buffers each draw binds (slot, argument index, kind, offset, handle (a sampler's is that of
+  the sampler state stored there), the 8 bytes in memory, the resource recorded) and each draw's first four arguments. At commit the passes' single-sample color attachments
   are read back beside it (`agb-frames-PID-C<n>-<texture>-<w>x<h>-f<format>.raw`). Experiments, in traced command
   buffers only: `AGB_TRACE_SKIP=TEXT` (draws whose pipeline description contains TEXT are not made),
   `AGB_TRACE_SOLID=TEXT` (such pipelines get a fragment function returning opaque magenta, no blending;
