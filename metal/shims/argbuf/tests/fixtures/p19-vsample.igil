@@ -1,0 +1,83 @@
+
+	VERTEXSHADER vsample
+
+	VERSION_3_0
+
+	DCL_CONSTANTBUFFER C1=
+	{
+	  KERNEL_ARGUMENT, 1,
+	  LOCATION_INDEX, 0, 0,
+	  EMULATION_ARGUMENT, FALSE,
+	  STRIDE, 4, 4
+	};
+
+	DCL_CONSTANTBUFFER C0=
+	{
+	  INLINE_CONSTANT,
+	  0xBF800000,
+	  0xBF800000,
+	  0x40400000,
+	  0xBF800000,
+	  0xBF800000,
+	  0x40400000,
+	  0x00000000,
+	  0x00000000
+	};
+
+	DCL_INPUT i0.x, VERTEXID;
+
+	DCL_TEMPS r0..r36;
+	MOV r0, 0;
+	MOV r1.x, i0.x;
+	DCL_OUTPUT o1.xyzw, POSITION, 1;
+
+	DCL_OUTPUT o0.x, UNKNOWN, 0;
+
+
+
+
+	MOV r36.x, 1;
+	SHL r13.x, r1.x, 3;
+	IADD r14.x, r13.x, r0.x;
+	LD_RAW r15, r14.x, C0;
+	MOV r16.x, r15.y;
+	MOV r17.x, r15.x;
+	MOV r18.x, 0x3F800000;
+	MOV r19.x, 0x00000000;
+	MOV_SWZ r4, r17.x, r16.x, r19.x, r18.x;
+	LD_RAW r20, 8, C1;
+	MOV r5.x, r20.x;
+	MOV r6.x, r5.x;
+	LD_RAW r21, 0, C1;
+	MOV r7.x, r21.x;
+	MOV r8.x, r7.x;
+
+	LOOP;
+	GET_VALUE_FROM_FIRST_ACTIVE_LANE r22.x, r8.x;
+	ICMP.eq r23.x, r22.x, r7.x;
+	AND r23.x, r23.x, 0x1;
+	GET_VALUE_FROM_FIRST_ACTIVE_LANE r24.x, r6.x;
+	ICMP.eq r25.x, r24.x, r5.x;
+	AND r25.x, r25.x, 0x1;
+	AND r26.x, r23.x, r25.x;
+	MOV r27.x, 0x00000000;
+	MOV r28.x, 0x3F000000;
+	MOV r29.x, 0x3F200000;
+	MOV_SWZ r30, r29.x, r28.x, r27.x, r27.x;
+	SAMPLE_L r9, r30(0, 0, 0), t[r22.x], s0[r24.x], r27, 2D;
+	AND r33.x, r26.x, 1;
+	MOV r34.x, 0;
+	ICMP.eq r35.x, r33.x, r34.x;
+	AND r35.x, r35.x, 0x1;
+	MOV r36.x, r35.x;
+	BREAK_CND.z r35.x;
+	ENDLOOP;
+
+	MOV r36.x, 1;
+	MOV r3.x, r9.x;
+	MOV r2, r4;
+	MOV o0.x, r3.x;
+	MOV o1.xyzw, r2.xyzw;
+	RET;
+
+	END

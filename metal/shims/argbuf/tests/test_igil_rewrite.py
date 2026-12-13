@@ -106,6 +106,29 @@ class Rewrite(unittest.TestCase):
         self.assertRegex(out, r'IADD r(\d+)\.x, r\d+\.x, 1;\n\tSAMPLE_L .*s0\[r\1\.x\]')
         self.assertRegex(out, r'SAMPLE_L .*t0, s0, ')   # the function's own sample is untouched
 
+    def sampler_nums(self, text):
+        return [m for m in re.findall(r'DCL_RESOURCE t\d+, 2D, FLOAT =\s*\{[^}]*?SAMPLER_NUM, \[([^\]]*)\]', text, re.S)]
+
+    def test_graphics_sampler_num(self):
+        # probe19's render functions, captured on the HD 4000 (fragment implicit LOD and level(0), vertex level(0), two
+        # argument buffers): vertex and pixel programs get a sampler only when a declared texture names it in
+        # SAMPLER_NUM; with none named every argument-buffer sample returned 0. The texture range names every sampler
+        # of the program; the sample itself keeps its dynamic index into the declared sampler range.
+        c = self.cfg
+        names = ', '.join(str(k) for k in range(c['SAMP_COUNT']))
+        for name, samples in (('p19-implicit.igil', 1), ('p19-level0.igil', 1), ('p19-vsample.igil', 1), ('p19-two.igil', 2)):
+            changed, out, _ = self.fixture(name)
+            self.assertTrue(changed, name)
+            self.assertEqual(self.samplers(out), [(k, c['SAMP_SLOT'] + k) for k in range(c['SAMP_COUNT'])], name)
+            self.assertEqual(self.sampler_nums(out), [names] * c['TEX_COUNT'], name)
+            self.assertEqual(len(re.findall(r'SAMPLE\w* [^;]*, t\[r\d+\.x\], s0\[r\d+\.x\]', out)), samples, name)
+
+    def test_kernel_sampler_num_unchanged(self):
+        # kernels sample through the declared range without it (probe12): their texture range names no sampler
+        changed, out, _ = self.fixture('ks.igil')
+        self.assertTrue(changed)
+        self.assertEqual(set(self.sampler_nums(out)), {'4294967295'})
+
     def test_dropped_sample_documented(self):
         # c6/c3 compiled WITHOUT the wrapper: IGILTextureTypeEncode drops the argument-buffer sample
         for name in ('k13-c6.igil', 'k13-c3.igil'):

@@ -100,8 +100,9 @@ static int abt_index(const char *op, const char *abt, int temps) {
     int r = atoi(op + 3); return r >= 0 && r <= temps && abt[r];
 }
 
+static int graphics(const char *in);
 static char *rewrite_resources(const char *in, const igil_config *cfg, igil_stats *st) {
-    int nl; line *L = split(in, &nl);
+    int nl, gfx = graphics(in); line *L = split(in, &nl);
     int temps = -1, tmax = -1, umax = -1, smax = -1, karg = -1, dcl_at = -1, temps_at = -1, ncb = 0, ntexdcl = 0;
     for (int i = 0; i < nl; i++) {
         char t[256]; size_t n = L[i].n < 255 ? L[i].n : 255; memcpy(t, L[i].s, n); t[n] = 0;
@@ -171,9 +172,17 @@ static char *rewrite_resources(const char *in, const igil_config *cfg, igil_stat
     for (int i = 0; i < nl; i++) {
         if (i == dcl_at) {
             int ka = karg + 1;
+            // SAMPLER_NUM: the samplers a texture is sampled with. In vertex and pixel programs the driver sets up only
+            // the samplers some declared texture names: with 4294967295 (none) every argument-buffer sample returned 0,
+            // implicit LOD or not, while kernels sample correctly (probe19, probe12; Weather's clouds, 2026-12-13). An
+            // argument-buffer texture may be sampled with any sampler of the program, so in graphics programs the
+            // range names them all: the function's own (s0..smax) and the argument-buffer range.
+            char sn[256] = "4294967295";
+            int nsn = nsamp ? sbase + cfg->samp_count : smax + 1;
+            if (gfx && nsn > 0) { int p = 0; for (int k = 0; k < nsn && p < (int)sizeof sn - 8; k++) p += snprintf(sn + p, sizeof sn - (size_t)p, "%s%d", k ? ", " : "", k); }
             if (dtex) for (int k = 0; k < cfg->tex_count; k++)
                 putf(&o, "\tDCL_RESOURCE t%d, 2D, FLOAT =\n\t{\n\t  KERNEL_ARGUMENT, %d,\n\t  LOCATION_INDEX, %d, 0,\n"
-                         "\t  EMULATION_ARGUMENT, FALSE,\n\t  SAMPLER_NUM, [4294967295]\n\t};\n\n", tbase + k, ka++, cfg->tex_slot + k);
+                         "\t  EMULATION_ARGUMENT, FALSE,\n\t  SAMPLER_NUM, [%s]\n\t};\n\n", tbase + k, ka++, cfg->tex_slot + k, sn);
             if (nbuf) for (int k = 0; k < cfg->buf_count; k++)
                 putf(&o, "\tDCL_UAVRAW u%d, TRUE =\n\t{\n\t  KERNEL_ARGUMENT, %d,\n\t  LOCATION_INDEX, %d, 0,\n"
                          "\t  EMULATION_ARGUMENT, FALSE,\n\t  STRIDE, 4, 4\n\t};\n\n", ufix + k, ka++, cfg->buf_slot + k);

@@ -1,0 +1,100 @@
+
+	PIXELSHADER two
+
+	VERSION_3_0
+
+	DCL_CONSTANTBUFFER C0=
+	{
+	  KERNEL_ARGUMENT, 0,
+	  LOCATION_INDEX, 0, 0,
+	  EMULATION_ARGUMENT, FALSE,
+	  STRIDE, 4, 4
+	};
+
+	DCL_CONSTANTBUFFER C1=
+	{
+	  KERNEL_ARGUMENT, 1,
+	  LOCATION_INDEX, 1, 0,
+	  EMULATION_ARGUMENT, FALSE,
+	  STRIDE, 4, 4
+	};
+
+	DCL_TEMPS r0..r54;
+	DCL_OUTPUT o0.xyzw, PRIMARYCOLOR, 0;
+
+
+
+	DCL_EARLY_DEPTH_STENCIL_TEST_MODE NORMAL;
+
+
+	MOV r54.x, 1;
+	MOV r53.x, 1;
+	MOV r16.x, 0;
+	LD_RAW r17, 8, C0;
+	MOV r1.x, r17.x;
+	MOV r2.x, r1.x;
+	LD_RAW r18, 0, C0;
+	MOV r3.x, r18.x;
+	MOV r4.x, r3.x;
+
+	LOOP;
+	GET_VALUE_FROM_FIRST_ACTIVE_LANE r19.x, r4.x;
+	ICMP.eq r20.x, r19.x, r3.x;
+	AND r20.x, r20.x, 0x1;
+	GET_VALUE_FROM_FIRST_ACTIVE_LANE r21.x, r2.x;
+	ICMP.eq r22.x, r21.x, r1.x;
+	AND r22.x, r22.x, 0x1;
+	AND r23.x, r20.x, r22.x;
+	MOV r24.x, 0x00000000;
+	MOV r25.x, 0x3F000000;
+	MOV r26.x, 0x3F200000;
+	MOV_SWZ r27, r26.x, r25.x, r24.x, r24.x;
+	SAMPLE r5, r27(0, 0, 0), t[r19.x], s0[r21.x], 2D;
+	AND r30.x, r23.x, 1;
+	MOV r31.x, 0;
+	ICMP.eq r32.x, r30.x, r31.x;
+	AND r32.x, r32.x, 0x1;
+	MOV r53.x, r32.x;
+	BREAK_CND.z r32.x;
+	ENDLOOP;
+
+	MOV r53.x, 1;
+	MOV r6.x, r5.x;
+	LD_RAW r33, 8, C1;
+	MOV r7.x, r33.x;
+	MOV r8.x, r7.x;
+	LD_RAW r34, 0, C1;
+	MOV r9.x, r34.x;
+	MOV r10.x, r9.x;
+
+	LOOP;
+	GET_VALUE_FROM_FIRST_ACTIVE_LANE r35.x, r10.x;
+	ICMP.eq r36.x, r35.x, r9.x;
+	AND r36.x, r36.x, 0x1;
+	GET_VALUE_FROM_FIRST_ACTIVE_LANE r37.x, r8.x;
+	ICMP.eq r38.x, r37.x, r7.x;
+	AND r38.x, r38.x, 0x1;
+	AND r39.x, r36.x, r38.x;
+	MOV r40.x, 0x00000000;
+	MOV r41.x, 0x3F000000;
+	MOV r42.x, 0x3F200000;
+	MOV_SWZ r43, r42.x, r41.x, r40.x, r40.x;
+	SAMPLE r11, r43(0, 0, 0), t[r35.x], s0[r37.x], 2D;
+	AND r46.x, r39.x, 1;
+	MOV r47.x, 0;
+	ICMP.eq r48.x, r46.x, r47.x;
+	AND r48.x, r48.x, 0x1;
+	MOV r54.x, r48.x;
+	BREAK_CND.z r48.x;
+	ENDLOOP;
+
+	MOV r54.x, 1;
+	MOV r49.x, r11.x;
+	FMAD r50.x, r49.x, 0x42C80000, r6.x;
+	MOV r51.x, 0x3F800000;
+	MOV r52.x, 0x00000000;
+	MOV_SWZ r0, r50.x, r52.x, r52.x, r51.x;
+	MOV o0.xyzw, r0.xyzw;
+	RET;
+
+	END

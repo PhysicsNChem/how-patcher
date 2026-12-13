@@ -13,6 +13,7 @@ the MacBookPro9,2 GPU through the real Metal API, with libargbuf loaded by the d
 | nested argument buffers (`newArgumentEncoderForBufferAtIndex:`), `constantDataAtIndex:`, two ABs per dispatch | probe10 C, D | CORRECT |
 | vertex + fragment argument buffers (device and constant pointers, textures) | probe11, probe14 | CORRECT |
 | samplers in argument buffers, also beside a function's own sampler | probe12 | CORRECT |
+| the same in render functions: fragment (implicit LOD and `level(0)`), vertex, two argument buffers, an argument-buffer texture with the function's own sampler | probe19 | CORRECT |
 | top of every slot range (texture slot 127, buffer slot 63), both render stages and compute | `AGB_HANDLE_BASE=90,18`, probe14 bases up to 94,22 | CORRECT |
 | inline structs in argument buffers (constants + texture inside) | probe16 | CORRECT |
 | ASTC textures (created as RGBA8, decoded with libate at upload; replaceRegion and blit) | probe17 | CORRECT |
@@ -21,7 +22,7 @@ Apps on the MacBookPro9,2 (27.2.1), with libargbuf loaded by the driver bundle:
 
 | App | Works |
 |---|---|
-| Weather | conditions, hourly, air quality, 10-day; temperature, air-quality and wind maps; the precipitation map draws its coverage hatching but not the rain colour (diag#0055, open). Before: aborts in argument-buffer code, in MetalOld's texture validation of ASTC 8x8 KTX textures, and in the precipitation pass's MSAA stencil target |
+| Weather | conditions, hourly, air quality, 10-day; temperature, air-quality and wind maps; the sky's cloud layers (VFX particle quads sampling their ASTC textures through argument-buffer samplers; empty before the `SAMPLER_NUM` fix below); the precipitation map draws its coverage hatching but not the rain colour (diag#0055, open). Before: aborts in argument-buffer code, in MetalOld's texture validation of ASTC 8x8 KTX textures, and in the precipitation pass's MSAA stencil target |
 | Safari WebGPU | compute (storage buffer) and render (uniform bind group) read back exactly; without the shim the GPU process aborts in `newIndirectArgumentEncoderWithLayout:` from `WebGPU::Device::createBindGroupLayout` |
 
 Not argument buffers, same with and without the shim: Maps (explore, satellite, 3D buildings) works without it,
@@ -155,10 +156,17 @@ Graphics (vertex/fragment, lowered with a **32-bit pointer data layout**, `e-p:3
 - **Vertex shaders ignore a dynamic UAV index** (they read the first UAV whatever the value; a constant index works;
   an indexed CB range fails outright), so vertex shaders select the surface with an `IF_ICMP.eq` chain. Dynamic
   texture indexing does work in vertex shaders.
+- **Vertex and pixel shaders get only the samplers a declared texture names.** The IGIL target writes `SAMPLER_NUM, [k]`
+  on each texture it declares (the sampler it is sampled with; 4294967295 when never sampled), and the driver sets up
+  a render function's samplers from those names. With the texture range naming none, every sample through an
+  argument-buffer sampler, or of an argument-buffer texture with the function's own sampler, returned 0: fragment
+  (implicit LOD and `level(0)`) and vertex alike (probe19), whether the sampler index was dynamic or a static `sN`.
+  Constexpr (`INLINE`) samplers, the function's own textures and samplers, and kernels (probe12) do not depend on it.
 
 Fixtures in [tests/fixtures](tests/fixtures): `t1`, `t5`, `kab` (compute, every member kind), `ks` (AB samplers),
 `kp`/`k13-c*` (the TextureTypeEncode drop, captured without the wrapper), `k13-c7-kept` (own sampler + AB sampler,
-captured with the wrapper), `forms/` (backend acceptance of single instruction forms).
+captured with the wrapper), `p19-*` (probe19's render functions: AB samplers in fragment and vertex programs, captured
+on the HD 4000 before the `SAMPLER_NUM` fix), `forms/` (backend acceptance of single instruction forms).
 
 ### Hardware/driver model
 
@@ -217,7 +225,8 @@ beside it as `iCBE-real.dylib`).
   replaced with `zeroinitializer`.
 - `igil_rewrite.c`, compute and resources: taint analysis (loaded values; `abt` = argument-buffer contents, followed
   through private-memory spills); texture range (`LD_UAV_TYPED u[r]` -> `LOAD t[r+tbase], 2D`; other `t[r]` offset);
-  sampler range (`DCL_SAMPLER` after the function's own; `s0[r]` offset); buffer range `DCL_UAVRAW u(ufix+k)` with
+  sampler range (`DCL_SAMPLER` after the function's own; `s0[r]` offset; in vertex and pixel programs the texture
+  range's `SAMPLER_NUM` names every sampler of the program, the function's own and the range); buffer range `DCL_UAVRAW u(ufix+k)` with
   `ufix = BUF_BTI - nCB - nTexDecl` (the texture range is declared whenever buffers are, to keep `ufix` low);
   constant-pointer accesses (C surface, tainted address) retargeted to `u(ufix)`.
 - `igil_rewrite.c`, graphics: traces each `C-1[...]` / `LD_RAW .., C-1` / undeclared-`u0` read back (through MOV,
@@ -319,11 +328,13 @@ weak load).
 | probe16 | inline struct in an argument buffer (kernels/k17.metal) |
 | probe17 | ASTC 8x8 upload through replaceRegion and blit, compared with libate's decode |
 | probe18 | `probe18 [N]`: N textures and render pipelines made and released; prints how many were freed and the footprint change |
+| probe19 | render: AB samplers in fragment (implicit LOD, `level(0)`) and vertex functions, linear and nearest; two ABs; an AB texture with the function's own sampler; own-sampler controls at slots 0, 9, 10, 15 |
 | webgpu-check.html | Safari: WebGPU compute (storage buffer) and render (uniform bind group), read back and checked; open it from a file |
 
 ## Open problems
 
-1. **Weather/VFX**: loads and renders; the precipitation colour is missing (diag#0055); long runs not measured. Watch for handle exhaustion
+1. **Weather/VFX**: loads and renders, cloud layers included; rain and snow in the sky not yet seen on the laptop; the
+   precipitation colour is missing (diag#0055); long runs not measured. Watch for handle exhaustion
    (96 textures / 24 buffers per process; logged as "out of ... handles") and unsupported shapes (logged by argbuf
    and icbe_wrap, see Build and test).
 2. Handle collisions: two instances of the same layout bound in one draw share handles. Arrays of argument buffers

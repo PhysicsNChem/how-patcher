@@ -1,0 +1,59 @@
+
+	PIXELSHADER implicit
+
+	VERSION_3_0
+
+	DCL_CONSTANTBUFFER C0=
+	{
+	  KERNEL_ARGUMENT, 0,
+	  LOCATION_INDEX, 0, 0,
+	  EMULATION_ARGUMENT, FALSE,
+	  STRIDE, 4, 4
+	};
+
+	DCL_TEMPS r0..r27;
+	DCL_OUTPUT o0.xyzw, PRIMARYCOLOR, 0;
+
+
+
+	DCL_EARLY_DEPTH_STENCIL_TEST_MODE NORMAL;
+
+
+	MOV r27.x, 1;
+	LD_RAW r8, 8, C0;
+	MOV r1.x, r8.x;
+	MOV r2.x, r1.x;
+	LD_RAW r9, 0, C0;
+	MOV r3.x, r9.x;
+	MOV r4.x, r3.x;
+
+	LOOP;
+	GET_VALUE_FROM_FIRST_ACTIVE_LANE r10.x, r4.x;
+	ICMP.eq r11.x, r10.x, r3.x;
+	AND r11.x, r11.x, 0x1;
+	GET_VALUE_FROM_FIRST_ACTIVE_LANE r12.x, r2.x;
+	ICMP.eq r13.x, r12.x, r1.x;
+	AND r13.x, r13.x, 0x1;
+	AND r14.x, r11.x, r13.x;
+	MOV r15.x, 0x00000000;
+	MOV r16.x, 0x3F000000;
+	MOV r17.x, 0x3F200000;
+	MOV_SWZ r18, r17.x, r16.x, r15.x, r15.x;
+	SAMPLE r5, r18(0, 0, 0), t[r10.x], s0[r12.x], 2D;
+	AND r21.x, r14.x, 1;
+	MOV r22.x, 0;
+	ICMP.eq r23.x, r21.x, r22.x;
+	AND r23.x, r23.x, 0x1;
+	MOV r27.x, r23.x;
+	BREAK_CND.z r23.x;
+	ENDLOOP;
+
+	MOV r27.x, 1;
+	MOV r24.x, r5.x;
+	MOV r25.x, 0x3F800000;
+	MOV r26.x, 0x00000000;
+	MOV_SWZ r0, r24.x, r26.x, r26.x, r25.x;
+	MOV o0.xyzw, r0.xyzw;
+	RET;
+
+	END
