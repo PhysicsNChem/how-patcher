@@ -16,9 +16,8 @@ Gate's ARM-only programs on the Intel CPU.
 ### Accelerated Metal on the Intel HD 4000
 
 Maps draws its satellite view and 3D buildings with Apple's shader libraries, repaired so the HD 4000's legacy Metal
-compiler accepts them ([src/cache/metallib](src/cache/metallib)). Weather's maps need argument buffers and ASTC textures,
-which that legacy stack lacks; hao-patcher adds both to the shader compiler and the driver
-([src/shims/argbuf](src/shims/argbuf)):
+compiler accepts them. Weather's maps need argument buffers and ASTC textures,
+which that legacy stack lacks; hao-patcher adds both to the shader compiler and the driver:
 
 <p>
 <img src="docs/images/gallery/maps-3d-buildings.jpg" alt="Maps satellite view with 3D buildings on the HD 4000" width="49%">
@@ -37,7 +36,7 @@ Intel Macs are untested. Tested with macOS 27.2.1 (26B131).
 | Startup | Apple logo only; Setup Assistant, account creation, automatic login. The first start-up after installing stays busy for several minutes |
 | Speed | The system's shared cache is rebuilt for this Mac during installation, with Swift metadata captured from use and Objective-C and Swift optimizations |
 | Desktop | Menu bar, Dock, Finder, Liquid Glass, Control Center, Spotlight indexing, login window, lock screen |
-| Graphics | Accelerated Metal on the HD 4000 through OpenCore Legacy Patcher's Metal, argument buffers, ASTC textures, hardware video decoding (YouTube 1080p) |
+| Graphics | Accelerated Metal through OpenCore Legacy Patcher's Metal, argument buffers, ASTC textures, hardware video decoding (YouTube 1080p) |
 | Connectivity | Wi-Fi (joins from Setup Assistant and System Settings, remembered networks at startup), Ethernet, Bluetooth, AirDrop, AirPlay display discovery, sound on AirPlay speakers |
 | Audio and input | Speakers, camera and microphone, brightness keys, keyboard backlight, built-in keyboard and trackpad; external USB keyboard and mouse |
 | Power and ports | Sleep and wake (including the lid), battery level and charging, USB 3 at USB 3 speed, SD card slot |
