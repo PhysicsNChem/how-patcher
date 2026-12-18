@@ -1,0 +1,17 @@
+{
+ "format": 1,
+ "description": "MacBookPro10,1 model files: its OpenCore EFI and early kexts.",
+ "detect": {
+  "board_ids": [
+   "Mac-C3EC7CD22292981F"
+  ]
+ },
+ "oclp_patchsets": [],
+ "phase": "installer",
+ "proven_on": [
+  "MacBookPro10,1"
+ ],
+ "layer": "platform",
+ "kind": "model",
+ "platform": "apple-intel"
+}
