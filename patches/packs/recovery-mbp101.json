@@ -1,0 +1,18 @@
+{
+ "format": 1,
+ "description": "The installer's Recovery: the MacBookPro10,1's drivers (hao create-installer).",
+ "detect": {
+  "board_ids": [
+   "Mac-C3EC7CD22292981F"
+  ]
+ },
+ "opt_in": true,
+ "phase": "installer",
+ "proven_on": [
+  "MacBookPro10,1"
+ ],
+ "oclp_patchsets": [],
+ "layer": "platform",
+ "kind": "recovery",
+ "platform": "apple-intel"
+}
