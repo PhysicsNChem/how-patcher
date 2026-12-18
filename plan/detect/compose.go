@@ -53,10 +53,10 @@ type Target struct {
 	fitted  bool
 }
 
-// OCLP's OpenCore build settings for a composed Mac: the reviewed MacBookPro9,2's, none of them model-specific.
+// OCLP's OpenCore build settings for some composed Mac
 func efiSettings() *pyjson.Object {
 	return obj("sip_status", false, "secure_status", false, "serial_settings", "None", "opencore_debug", false,
-		"showpicker", false, "oc_timeout", 0, "disable_mediaanalysisd", true, "boot_efi", false)
+		"showpicker", false, "oc_timeout", 5, "disable_mediaanalysisd", true, "boot_efi", false)
 }
 
 // OCLP's stock GPU (the table's "VENDOR ARCH") to the family a recipe's "requires" names.
@@ -113,6 +113,30 @@ var notAlnum = regexp.MustCompile(`[^a-z0-9]+`)
 // nameFor is a composed target's name: MacBookPro10,1 is macbookpro10-1.
 func nameFor(model string) string {
 	return strings.Trim(notAlnum.ReplaceAllString(strings.ToLower(model), "-"), "-")
+}
+// detectedGraphics reports whether an OCLP graphics item matches a GPU found on the actual Mac.
+// The second return value says whether a usable hardware inventory exists.
+func detectedGraphics(p *Profile, item string) (bool, bool) {
+    // A named model has no actual machine inventory.
+    if p == nil || p.From == "model" || len(p.GPU) == 0 {
+        return false, false
+    }
+
+    name, ok := strings.CutPrefix(item, "Graphics:")
+    if !ok {
+        return false, false
+    }
+
+    name = strings.TrimSpace(name)
+
+    for _, m := range p.Matched {
+        if m.Role == "gpu" &&
+            strings.HasPrefix(key(m.Family), key(name)) {
+            return true, true
+        }
+    }
+
+    return true, false
 }
 
 func key(s string) string { return notAlnum.ReplaceAllString(strings.ToLower(s), "") }
@@ -248,7 +272,16 @@ func (t *Tree) Compose(p *Profile, model string, golden bool) (*Target, error) {
 	out := &Target{Name: nameFor(model), Kept: []string{}, Deferred: []string{}, Notes: notes}
 	want := map[string]bool{}
 	for _, x := range list(get(row, "hardware")) {
-		item, sets := str(get(x, "name")), strs(get(x, "patchsets"))
+    item, sets := str(get(x, "name")), strs(get(x, "patchsets"))
+
+    // Skip graphics that are not present on the detected Mac.
+    if known, present := detectedGraphics(p, item); known && !present {
+        out.Deferred = append(out.Deferred, item)
+        out.Notes = append(out.Notes, item+": not detected on this Mac")
+        continue
+    }
+
+    var missing []string
 		var missing []string
 		for _, s := range sets {
 			if !cover[s] {
