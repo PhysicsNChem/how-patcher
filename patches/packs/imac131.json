@@ -1,0 +1,17 @@
+{
+ "format": 1,
+ "description": "iMac13,1 model files: its OpenCore EFI and early kexts.",
+ "detect": {
+  "board_ids": [
+   "Mac-00BE6ED71E35EB86"
+  ]
+ },
+ "oclp_patchsets": [],
+ "phase": "installer",
+ "proven_on": [
+  "iMac13,1"
+ ],
+ "layer": "platform",
+ "kind": "model",
+ "platform": "apple-intel"
+}
