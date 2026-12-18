@@ -273,7 +273,7 @@ func TestTwoGraphicsCardsAndAnUnknownOne(t *testing.T) {
 	if r, err = tree.Fit(r); err != nil {
 		t.Fatal(err)
 	}
-	if r.Support != Partial || !slices.ContainsFunc(r.Deferred, func(d string) bool { return strings.HasPrefix(d, "Graphics: Unsupported") }) {
+	if r.Support != Partial || !slices.ContainsFunc(r.Deferred, func(d string) bool { return strings.HasPrefix(d, "Graphics: Nvidia") }) {
 		t.Errorf("support %s, kept %q, left out %q", r.Support, r.Kept, r.Deferred)
 	}
 	without := r.Without()
