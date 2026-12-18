@@ -46,7 +46,8 @@ func utf16le(s string) []byte {
 
 // mac is a fake Mac: the proven laptop unless changed. A nil answer is a tool that fails.
 type mac struct {
-	model, board, machine, firmware, features string
+	model, board, machine, firmware           string
+	cpu, features    						  string
 	devices                                   []any
 	answers                                   map[string][]byte // by command, in place of the usual answer
 	fails                                     []string
@@ -54,10 +55,49 @@ type mac struct {
 
 func laptop() *mac {
 	return &mac{model: "MacBookPro9,2", board: "Mac-6F01561E16C75D06", machine: "x86_64", firmware: "Apple",
+		cpu: "Intel(R) Core(TM) i5-3210M CPU @ 2.50GHz",
 		features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1 SSE4.2 POPCNT AES AVX1.0 RDRAND F16C",
 		devices: []any{pci(0x8086, 0x0166, 0x030000, "display"), pci(0x14e4, 0x4331, 0x028000, "pci14e4,4331"),
 			pci(0x8086, 0x1e20, 0x040300, "pci8086,1e20"), pci(0x14e4, 0x16b4, 0x020000, "ethernet")}}
 }
+
+// macBookPro101 is the dual-GPU 2012 15-inch MacBook Pro: Intel Ivy Bridge iGPU plus an NVIDIA Kepler dGPU,
+// with a non-standard GMUX managed by the SMC switching the panel between them without dropping frames.
+// Its display topology differs from the 2012 iMac, where the Kepler dGPU is wired straight to the panel.
+func macBookPro101() *mac {
+	m := laptop()
+	m.model, m.board = "MacBookPro9,1", "Mac-4B7AC7E43945597E"
+	m.cpu = "Intel(R) Core(TM) i7-3720QM CPU @ 2.60GHz"
+	m.devices = append([]any{pci(0x10de, 0x0fd5, 0x030000, "GeForce GT 650M")}, m.devices...)
+	return m
+}
+
+// iMac131 is the 21.5-inch Late 2012 iMac: a single NVIDIA Kepler dGPU wired straight to the panel,
+// The Intel iGPU is disabled in firmware; there is no GMUX.
+func iMac131() *mac {
+	return &mac{model: "iMac13,1", board: "Mac-00BE6ED71E35EB86", machine: "x86_64", firmware: "Apple",
+		cpu: "Intel(R) Core(TM) i5-3335S CPU @ 2.70GHz",
+		features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1 SSE4.2 POPCNT AES AVX1.0 RDRAND F16C",
+		devices: []any{pci(0x10de, 0x0fd5, 0x030000, "GeForce GT 650M")}}
+}
+
+// iMac132 is the 27-inch Late 2012 iMac: a single NVIDIA Kepler dGPU (GTX 660M) wired straight to the panel.
+// The Intel iGPU is disabled in firmware; there is no GMUX.
+func iMac132() *mac {
+	return &mac{model: "iMac13,2", board: "Mac-FC02E91DDD3FA6A4", machine: "x86_64", firmware: "Apple",
+		cpu: "Intel(R) Core(TM) i5-3470S CPU @ 2.90GHz",
+		features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1 SSE4.2 POPCNT AES AVX1.0 RDRAND F16C",
+		devices: []any{pci(0x10de, 0x0fd4, 0x030000, "GeForce GTX 660M")}}
+}
+
+// cpuTooOld is a synthetic fixture whose CPU falls below Hao's runtime floor, used to test the CPU refusal path.
+func cpuTooOld() *mac {
+	m := laptop()
+	m.model, m.board = "MacBookPro10,1", "Mac-C3EC7CD22292981F"
+	m.features = "FPU SSE SSE2 SSE3 SSSE3"
+	return m
+}
+
 
 func (m *mac) Run(ctx context.Context, argv ...string) ([]byte, error) {
 	cmd := strings.Join(argv, " ")
@@ -74,7 +114,7 @@ func (m *mac) Run(ctx context.Context, argv ...string) ([]byte, error) {
 	case "sysctl -n hw.model":
 		return []byte(m.model + "\n"), nil
 	case "sysctl -n machdep.cpu.brand_string":
-		return []byte("Intel(R) Core(TM) i5-3210M CPU @ 2.50GHz\n"), nil
+		return []byte(m.cpu + "\n"), nil
 	case "sysctl -n hw.memsize":
 		return []byte("8589934592\n"), nil
 	case "uname -m":
@@ -202,12 +242,16 @@ func TestAToolThatFailsHangsOrAnswersNonsense(t *testing.T) {
 		t.Errorf("an ended context: %v", err)
 	}
 }
-
+TestTwoGraphicsCardsAndAnUnknownOne checks that a Mac whose table row names two graphics cards but whose
+// running hardware carries a third, genuinely unknown GPU defers the unknown one whole. The Kepler dGPU is now
+// recognised (10de:0fd5 matches the NVIDIA Kepler rule), so it is kept; the unknown vendor stays out.
 func TestTwoGraphicsCardsAndAnUnknownOne(t *testing.T) {
 	tree := realTree(t)
-	m := laptop()
-	m.model, m.board = "MacBookPro9,1", "Mac-4B7AC7E43945597E"
-	m.devices = append([]any{pci(0x10de, 0x0fd5, 0x030000, "GeForce GT 650M")}, m.devices...)
+	m := macBookPro101()
+	m.model, m.board = "MacBookPro10,1", "Mac-C3EC7CD22292981F"
+	// Add a genuinely unknown GPU vendor: not Intel (8086), not NVIDIA (10de) and not AMD (1002) which are the only brands
+	// that ever shipped in an Intel Mac. A vendor outside that whitelist must remain Unknown.
+	m.devices = append(m.devices, pci(0xdead, 0xbeef, 0x030000, "Mystery GPU"))
 	f, err := Read(context.Background(), m)
 	if err != nil {
 		t.Fatal(err)
@@ -216,10 +260,10 @@ func TestTwoGraphicsCardsAndAnUnknownOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.GPU) != 2 || len(p.Unknown) != 1 || p.Unknown[0] != (Unknown{"gpu", "10de:0fd5", "GeForce GT 650M"}) || p.Source.Kind != "rules" {
+	if len(p.GPU) != 3 || len(p.Unknown) != 1 || p.Unknown[0] != (Unknown{"gpu", "dead:beef", "Mystery GPU"}) || p.Source.Kind != "rules" {
 		t.Fatalf("profile: %d graphics cards, unknown %+v, from %s", len(p.GPU), p.Unknown, p.Source.Kind)
 	}
-	if reasons := tree.notProven(p); !slices.Contains(reasons, "unknown GPU 10de:0fd5 (GeForce GT 650M): no rule picks its packs") {
+	if reasons := tree.notProven(p); !slices.Contains(reasons, "unknown GPU dead:beef (Mystery GPU): no rule picks its packs") {
 		t.Errorf("reasons: %q", reasons)
 	}
 	r, err := tree.Compose(p, "", true)
@@ -229,8 +273,7 @@ func TestTwoGraphicsCardsAndAnUnknownOne(t *testing.T) {
 	if r, err = tree.Fit(r); err != nil {
 		t.Fatal(err)
 	}
-	// OCLP's table knows both cards of the model; no pack has the NVIDIA one's patch sets, so all graphics are left out whole
-	if r.Support != Partial || !slices.ContainsFunc(r.Deferred, func(d string) bool { return strings.HasPrefix(d, "Graphics: Nvidia") }) {
+	if r.Support != Partial || !slices.ContainsFunc(r.Deferred, func(d string) bool { return strings.HasPrefix(d, "Graphics: Unsupported") }) {
 		t.Errorf("support %s, kept %q, left out %q", r.Support, r.Kept, r.Deferred)
 	}
 	without := r.Without()
@@ -244,6 +287,79 @@ func TestTwoGraphicsCardsAndAnUnknownOne(t *testing.T) {
 	}
 	t.Error("the target does not name the second card")
 }
+
+func TestNvidiaKeplerRecognition(t *testing.T) {
+	tree := realTree(t)
+	rules, err := tree.rules()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, r := range rules {
+		if r.Vendor == "10de" && r.Role == "gpu" {
+			ids = r.Devices
+			break
+		}
+	}
+	if len(ids) == 0 {
+		t.Fatal("no NVIDIA Kepler rule found in detect-rules.json")
+	}
+	for _, id := range ids {
+		t.Run(id, func(t *testing.T) {
+			var n uint32
+			for _, c := range []rune(id) {
+				var d uint32
+				switch {
+				case c >= '0' && c <= '9':
+					d = uint32(c - '0')
+				case c >= 'a' && c <= 'f':
+					d = uint32(c-'a') + 10
+				case c >= 'A' && c <= 'F':
+					d = uint32(c-'A') + 10
+				}
+				n = n<<4 | d
+			}
+			m := &mac{model: "iMac13,2", board: "Mac-FC02E91DDD3FA6A4", machine: "x86_64", firmware: "Apple",
+				cpu: "Intel(R) Core(TM) i5-3470S CPU @ 3.10GHz",
+				features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1 SSE4.2 POPCNT AES AVX1.0 RDRAND F16C",
+				devices: []any{pci(0x10de, n, 0x030000, "Kepler GPU")}}
+			f, err := Read(context.Background(), m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, err := tree.Profile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(p.Unknown) != 0 {
+				t.Fatalf("%s should be recognized, not unknown: %+v", id, p.Unknown)
+			}
+			found := false
+			for _, match := range p.Matched {
+				if match.Device == "10de:"+id && match.Family == "NVIDIA Kepler" {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("no Kepler match for %s: %+v", id, p.Matched)
+			}
+		})
+	}
+	// The "Nvidia Kepler" patch set must reach the profile so Compose can keep the Kepler graphics item.
+	m := iMac132()
+	f, err := Read(context.Background(), m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := tree.Profile(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(p.Patchsets, "Nvidia Kepler") {
+		t.Errorf("the profile did not pick up the Nvidia Kepler patch set: %q", p.Patchsets)
+	}
+}
+
 
 func TestTheProvenMacNeverChanges(t *testing.T) {
 	tree := realTree(t)
@@ -373,9 +489,9 @@ func TestRefusals(t *testing.T) {
 	pc.model, pc.board, pc.firmware = "Surface Book", "", "Microsoft Corporation"
 	vm := laptop()
 	vm.model, vm.firmware, vm.devices = "iMac20,1", "EDK II", nil
-	arm := &mac{model: "Mac16,6", machine: "arm64"}
+	arm := &mac{model: "Mac16,5", machine: "arm64"}
 	old := laptop()
-	old.model, old.board, old.features = "MacBookPro10,1", "Mac-C3EC7CD22292981F", "FPU SSE SSE2 SSE3 SSSE3"
+	old.model, old.board, old.features = "MacBookPro5,3", "Mac-F22587C8", "FPU SSE SSE2 SSE3 SSSE3"
 	air := laptop() // a Mac this release has no image for: it needs the generic image's rows
 	air.model, air.board = "MacBookAir6,2", "Mac-7DF21CB3ED6977E5"
 	for name, c := range map[string]struct {
@@ -396,10 +512,10 @@ func TestRefusals(t *testing.T) {
 		"a release without the model":               {nil, KindOther, "MacBookAir6,2", nil, "this release has no image for MacBookAir6,2", "carries only beta-v0.0.1, golden-gate-26B131"},
 		"a release with another assembly":           {nil, KindModel, "MacBookPro9,2", func(r map[string]any) { r["assembly"] = "generic-26B131"; delete(r, "profiles") }, "assembly generic-26B131 builds for target generic, the Mac is mbp92", ""},
 		"a release whose assembly is gone":          {nil, KindModel, "MacBookPro9,2", func(r map[string]any) { r["assembly"] = "mbp92-99Z999" }, "no assembly mbp92-99Z999", ""},
-		"this Mac is a PC":                          {pc, KindDetect, "", nil, "this Mac (Surface Book) is not one this release can install on", ""},
+		"this Mac is a PC":                          {pc, KindDetect, "", nil, "hao cannot make images for arbitrary PCs, only genuine Intel Macs", ""},
 		"this Mac is a virtual machine":             {vm, KindDetect, "", nil, "hao has no image of its own for iMac20,1", "generic image"},
 		"this Mac has Apple silicon":                {arm, KindDetect, "", nil, "hao cannot make an image for this Mac", "this Mac is arm64, not an Intel Mac"},
-		"this Mac's processor is too old":           {old, KindDetect, "", nil, "MacBookPro10,1 is not supported", "lacks sse4.1, sse4.2, popcnt"},
+		"this Mac's processor is too old":           {old, KindDetect, "", nil, "MacBookPro5,3 is not supported", "lacks sse4.1, sse4.2, popcnt"},
 		"this Mac needs an image the release lacks": {air, KindDetect, "", nil, "this release has no image for MacBookAir6,2", ""},
 		"this Mac cannot be read":                   {&mac{fails: []string{"sysctl -n hw.model"}}, KindDetect, "", nil, "this Mac could not be read", "sysctl -n hw.model failed"},
 	} {
