@@ -1,6 +1,6 @@
 {
  "format": 1,
- "description": "The installer's Recovery: the MacBookPro9,2's drivers (hao create-installer).",
+ "description": "The installer's Recovery: the iMac13,1's drivers (hao create-installer).",
  "detect": {
   "board_ids": [
    "Mac-00BE6ED71E35EB86"
