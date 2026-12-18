@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"engine"
 	"errors"
 	"os"
 	"path/filepath"
@@ -53,32 +54,72 @@ type mac struct {
 	fails                                     []string
 }
 
-func laptop() *mac {
-	return &mac{model: "MacBookPro9,2", board: "Mac-6F01561E16C75D06", machine: "x86_64", firmware: "Apple",
-		cpu: "Intel(R) Core(TM) i5-3210M CPU @ 2.50GHz",
-		features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1 SSE4.2 POPCNT AES AVX1.0 RDRAND F16C",
-		devices: []any{pci(0x8086, 0x0166, 0x030000, "display"), pci(0x14e4, 0x4331, 0x028000, "pci14e4,4331"),
-			pci(0x8086, 0x1e20, 0x040300, "pci8086,1e20"), pci(0x14e4, 0x16b4, 0x020000, "ethernet")}}
+func bcm4331() any {
+    return pci(0x14e4, 0x4331, 0x028000, "BCM4331")
 }
 
-// macBookPro101 is the dual-GPU 2012 15-inch MacBook Pro: Intel Ivy Bridge iGPU plus an NVIDIA Kepler dGPU,
+func ivyBridgeGraphics() any {
+	return pci(0x8086, 0x0166, 0x030000, "Intel HD Graphics")
+}
+func ivyBridgeAudio() any {
+    return pci(0x8086, 0x1e20, 0x040300, "Intel HD Audio")
+}
+
+func bcm57766() any {
+    return pci(0x14e4, 0x1686, 0x020000, "BCM57766 Ethernet")
+}
+
+
+
+func macBookPro92() *mac {
+    return &mac{
+        model: "MacBookPro9,2",
+        board: "Mac-6F01561E16C75D06",
+        machine: "x86_64",
+        firmware: "Apple",
+        cpu: "Intel(R) Core(TM) i5-3210M CPU @ 2.50GHz",
+        features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1 SSE4.2 POPCNT AES AVX1.0 RDRAND F16C",
+        devices: []any{
+            ivyBridgeGraphics(),
+            bcm4331(),
+            ivyBridgeAudio(),
+            pci(0x14e4, 0x16b4, 0x020000, "ethernet"),
+        },
+    }
+}
+
+// macBookPro101 is the 2012 15-inch MacBook Pro: Intel Ivy Bridge iGPU plus an NVIDIA Kepler dGPU,
 // with a non-standard GMUX managed by the SMC switching the panel between them without dropping frames.
 // Its display topology differs from the 2012 iMac, where the Kepler dGPU is wired straight to the panel.
 func macBookPro101() *mac {
-	m := laptop()
-	m.model, m.board = "MacBookPro10,1", "Mac-C3EC7CD22292981F"
-	m.cpu = "Intel(R) Core(TM) i7-3720QM CPU @ 2.60GHz"
-	m.devices = append([]any{pci(0x10de, 0x0fd5, 0x030000, "GeForce GT 650M")}, m.devices...)
-	return m
+    return &mac{
+        model:    "MacBookPro10,1",
+        board:    "Mac-C3EC7CD22292981F",
+        machine:  "x86_64",
+        firmware: "Apple",
+        cpu:      "Intel(R) Core(TM) i7-3720QM CPU @ 2.60GHz",
+        features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1 SSE4.2 POPCNT AES AVX1.0 RDRAND F16C",
+        devices: []any{
+            ivyBridgeGraphics(),
+            bcm4331(),
+            ivyBridgeAudio(),
+            pci(0x10de, 0x0fd5, 0x030000, "GeForce GT 650M"),
+        },
+    }
 }
-
 // iMac131 is the 21.5-inch Late 2012 iMac: a single NVIDIA Kepler dGPU wired straight to the panel,
 // The Intel iGPU is disabled in firmware; there is no GMUX.
 func iMac131() *mac {
 	return &mac{model: "iMac13,1", board: "Mac-00BE6ED71E35EB86", machine: "x86_64", firmware: "Apple",
 		cpu: "Intel(R) Core(TM) i5-3335S CPU @ 2.70GHz",
 		features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1 SSE4.2 POPCNT AES AVX1.0 RDRAND F16C",
-		devices: []any{pci(0x10de, 0x0fd5, 0x030000, "GeForce GT 650M")}}
+		devices: []any{bcm4331(),
+			ivyBridgeAudio(),
+			pci(0x10de, 0x0fd5, 0x030000, "GeForce GT 650M"),
+			bcm57766(),
+			},
+			   
+	}
 }
 
 // iMac132 is the 27-inch Late 2012 iMac: a single NVIDIA Kepler dGPU (GTX 660M) wired straight to the panel.
@@ -87,15 +128,20 @@ func iMac132() *mac {
 	return &mac{model: "iMac13,2", board: "Mac-FC02E91DDD3FA6A4", machine: "x86_64", firmware: "Apple",
 		cpu: "Intel(R) Core(TM) i5-3470S CPU @ 2.90GHz",
 		features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1 SSE4.2 POPCNT AES AVX1.0 RDRAND F16C",
-		devices: []any{pci(0x10de, 0x0fd4, 0x030000, "GeForce GTX 660M")}}
+		devices: []any{bcm4331(),
+		ivyBridgeAudio(),
+		 pci(0x10de, 0x0fd4, 0x030000, "GeForce GTX 660M"),
+		bcm57766(),			   
+		},
+			   
+	}
 }
 
 // cpuTooOld is a synthetic fixture whose CPU falls below Hao's runtime floor, used to test the CPU refusal path.
 func cpuTooOld() *mac {
-	m := laptop()
-	m.model, m.board = "MacBookPro5,3", "Mac-F22587C8"
-	m.features = "FPU SSE SSE2 SSE3 SSSE3"
-	return m
+	return &mac {model: "MacBookPro5,3", board: "Mac-F22587C8", machine: "x86_64", firmware: "Apple",
+				 cpu: "Intel(R) Core(TM)2 Duo T9600 @ 2.80GHz",
+	features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1", devices: nil}
 }
 
 
@@ -149,8 +195,8 @@ func (m *mac) Run(ctx context.Context, argv ...string) ([]byte, error) {
 	return nil, errors.New("not answered: " + cmd)
 }
 
-func TestReadTheLaptop(t *testing.T) {
-	f, err := Read(context.Background(), laptop())
+func TestReadMacBookPro92(t *testing.T) {
+	f, err := Read(context.Background(), macBookPro92)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +258,7 @@ func TestAToolThatFailsHangsOrAnswersNonsense(t *testing.T) {
 		"ioreg fails":                {&mac{model: "X1,1", fails: []string{"ioreg -a -r -d 1 -c IOPlatformExpertDevice"}}, "ioreg -a -r -d 1 -c IOPlatformExpertDevice failed", false},
 		"ioreg prints no plist":      {&mac{model: "X1,1", answers: map[string][]byte{"ioreg -a -r -c IOPCIDevice": []byte("ioreg: error 0x10000003\n")}}, "ioreg -a -r -c IOPCIDevice answered something hao cannot read", false},
 		"ioreg prints a wrong plist": {&mac{model: "X1,1", answers: map[string][]byte{"ioreg -a -r -c IOPCIDevice": plist(map[string]any{"a": "b"})}}, "ioreg -a -r -c IOPCIDevice answered something hao cannot read", false},
-		"ioreg hangs":                {hung{laptop()}, "ioreg -a -r -d 1 -c IOPlatformExpertDevice took too long to answer", true},
+		"ioreg hangs":                {hung{macBookPro92()}, "ioreg -a -r -d 1 -c IOPlatformExpertDevice took too long to answer", true},
 	} {
 		patience := Patience
 		if c.slow {
@@ -223,11 +269,20 @@ func TestAToolThatFailsHangsOrAnswersNonsense(t *testing.T) {
 			t.Errorf("%s: %v", name, stop)
 		}
 	}
+
 	// what a Mac may rightly not have is no failure: no feature list, no firmware node, a board without an id, odd devices
-	odd := laptop()
-	odd.features, odd.firmware, odd.board = "", "", ""
-	odd.devices = []any{map[string]any{"vendor-id": []byte{0x86, 0x80}, "device-id": int64(0x0166), "class-code": []byte{0, 0, 3, 0}, "model": "Intel HD"},
-		map[string]any{"vendor-id": "text"}, "not a device", map[string]any{}}
+	odd := &mac{
+		model:   "MacBookPro9,2",
+		machine: "x86_64",
+		cpu:     "Intel(R) Core(TM) i5-3210M CPU @ 2.50GHz",
+		devices: []any{
+			map[string]any{"vendor-id": []byte{0x86, 0x80}, "device-id": int64(0x0166), "class-code": []byte{0, 0, 3, 0}, "model": "Intel HD"},
+			map[string]any{"vendor-id": "text"},
+			"not a device",
+			map[string]any{},
+		},
+	}
+
 	f, err := Read(ctx, odd)
 	if err != nil {
 		t.Fatal(err)
@@ -235,10 +290,11 @@ func TestAToolThatFailsHangsOrAnswersNonsense(t *testing.T) {
 	if len(f.Features) != 0 || f.Firmware != "" || f.Board != "" || len(f.Devices) != 1 || f.Devices[0] != (Device{"8086", "0166", "0300", "gpu", "Intel HD"}) {
 		t.Errorf("facts: %+v", f)
 	}
+
 	// a person who gives up is not kept waiting, and it is not a Stop about the Mac
 	gone, cancel := context.WithCancelCause(ctx)
 	cancel(errors.New("closed"))
-	if _, err := Read(gone, hung{laptop()}); err == nil || err.Error() != "closed" {
+	if _, err := Read(gone, hung{macBookPro92()}); err == nil || err.Error() != "closed" {
 		t.Errorf("an ended context: %v", err)
 	}
 }
@@ -418,7 +474,8 @@ func release(t *testing.T, change func(map[string]any)) string {
 func TestChoose(t *testing.T) {
 	tree, ctx := realTree(t), context.Background()
 	top := realpath(tree.Top)
-	got, err := tree.Choose(ctx, laptop(), release(t, nil), KindModel, "MacBookPro9,2")
+
+	got, err := tree.Choose(ctx, engine.System{}, release(t, nil), KindModel, "MacBookPro9,2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -430,6 +487,7 @@ func TestChoose(t *testing.T) {
 		r.DonorBuild != "25G342" || r.HaoCommit != "c0ffee" || len(r.Unproven) != 0 || r.Profile != "" {
 		t.Errorf("its record: %+v", r)
 	}
+
 	// the release as this image sees it: its profile's rows and the installer Recovery's
 	var view struct {
 		Downloads []struct{ Row string }
@@ -441,13 +499,13 @@ func TestChoose(t *testing.T) {
 	}
 
 	// this Mac, read: the same answer
-	this, err := tree.Choose(ctx, laptop(), release(t, nil), KindDetect, "")
+	this, err := tree.Choose(ctx, macBookPro92(), release(t, nil), KindDetect, "")
 	if err != nil || this.Assembly != got.Assembly || this.Mac.Firmware != "Apple" || len(this.Mac.GPU) != 1 {
 		t.Errorf("this Mac: %v", err)
 	}
 
 	// a Mac nobody tried is composed: the other Ivy Bridge Macs share the proven Mac's hardware overlay
-	other, err := tree.Choose(ctx, laptop(), release(t, nil), KindOther, "MacBookPro10,2")
+	other, err := tree.Choose(ctx, engine.System{}, release(t, nil), KindOther, "MacBookPro10,2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -460,9 +518,10 @@ func TestChoose(t *testing.T) {
 			t.Errorf("%s was not written", f)
 		}
 	}
+
 	// composing again writes the same; a file someone changed is replaced, since what is composed now is what counts
 	os.WriteFile(other.Target, []byte("{}"), 0o644)
-	again, err := tree.Choose(ctx, laptop(), release(t, nil), KindOther, "MacBookPro10,2")
+	again, err := tree.Choose(ctx, engine.System{}, release(t, nil), KindOther, "MacBookPro10,2")
 	if data, _ := os.ReadFile(other.Target); err != nil || !bytes.Equal(data, again.Composed.TargetBytes) {
 		t.Errorf("composing again: %v", err)
 	}
@@ -473,7 +532,7 @@ func TestAComposedTargetThatCannotBeWritten(t *testing.T) {
 	// a file where the folder of the last of the four files would be
 	os.MkdirAll(filepath.Join(tree.Composed, "macbookpro10-2"), 0o755)
 	os.WriteFile(filepath.Join(tree.Composed, "macbookpro10-2", "assemblies"), nil, 0o644)
-	_, err := tree.Choose(context.Background(), laptop(), release(t, nil), KindOther, "MacBookPro10,2")
+	_, err := tree.Choose(context.Background(), engine.System{}, release(t, nil), KindOther, "MacBookPro10,2")
 	if stop := stopOf(t, err); stop.What != "the composed target for MacBookPro10,2 could not be written" {
 		t.Errorf("%v", stop)
 	}
@@ -485,53 +544,140 @@ func TestAComposedTargetThatCannotBeWritten(t *testing.T) {
 
 func TestRefusals(t *testing.T) {
 	ctx := context.Background()
-	pc := laptop()
-	pc.model, pc.board, pc.firmware = "Surface Book", "", "Microsoft Corporation"
-	vm := laptop()
-	vm.model, vm.firmware, vm.devices = "iMac20,1", "EDK II", nil
-	arm := &mac{model: "Mac16,5", machine: "arm64"}
-	old := laptop()
-	old.model, old.board, old.features = "MacBookPro5,3", "Mac-F22587C8", "FPU SSE SSE2 SSE3 SSSE3"
-	air := laptop() // a Mac this release has no image for: it needs the generic image's rows
-	air.model, air.board = "MacBookAir6,2", "Mac-7DF21CB3ED6977E5"
+
+	// no-no Hackintosh or VM
+	pc := &mac{
+		model:    "Surface Book",
+		machine:  "x86_64",
+		firmware: "Microsoft Corporation",
+	}
+	vm := &mac{
+		model:    "iMac20,1",
+		machine:  "x86_64",
+		firmware: "EDK II",
+	}
+
+	// An Apple silicon host.
+	arm := &mac{
+		model:    "Mac16,5",
+		machine:  "arm64",
+		firmware: "Apple",
+	}
+
+	// A Mac this release has no image for: it needs the generic image's rows.
+	air := &mac{
+		model:    "MacBookAir6,2",
+		board:    "Mac-7DF21CB3ED6977E5",
+		machine:  "x86_64",
+		firmware: "Apple",
+	}
+
+	old := cpuTooOld()
+
+	// A host that cannot answer even the first hardware query.
+	unreadable := &mac{
+		fails: []string{"sysctl -n hw.model"},
+	}
+
+	const nonAppleWhy = "its startup files and hardware support are not described yet"
+
 	for name, c := range map[string]struct {
 		h         engine.Host
 		kind, mac string
 		change    func(map[string]any)
 		what, why string
 	}{
-		"an old Mac":                 {nil, KindOther, "iMac4,1", nil, "iMac4,1 is not supported", "lacks ssse3"},
-		"a model nobody knows":       {nil, KindOther, "Foo1,1", nil, "hao has no model data for this machine (Foo1,1)", "not in OCLP's model table"},
-		"a model that is not proven": {nil, KindModel, "MacBookPro10,2", nil, "MacBookPro10,2 is not a Mac hao has proven", "packs not proven on MacBookPro10,2"},
-		"no such image":              {nil, KindGeneric, "nope", nil, "no image profile nope", ""},
-		"an image the release lacks": {nil, KindGeneric, "generic", nil, "release v9.9.9 has no image profile generic", ""},
-		"the blank image": {nil, KindGeneric, "blank", func(r map[string]any) {
-			r["profiles"].(map[string]any)["blank"] = map[string]any{"assembly": "blank-26B131"}
-		}, "the blank image has no platform", ""},
-		"a release without a Recovery":              {nil, KindModel, "MacBookPro9,2", func(r map[string]any) { r["installer"] = nil }, "this release cannot make a USB installer", ""},
-		"a release without the model":               {nil, KindOther, "MacBookAir6,2", nil, "this release has no image for MacBookAir6,2", "carries only beta-v0.0.1, golden-gate-26B131"},
-		"a release with another assembly":           {nil, KindModel, "MacBookPro9,2", func(r map[string]any) { r["assembly"] = "generic-26B131"; delete(r, "profiles") }, "assembly generic-26B131 builds for target generic, the Mac is mbp92", ""},
-		"a release whose assembly is gone":          {nil, KindModel, "MacBookPro9,2", func(r map[string]any) { r["assembly"] = "mbp92-99Z999" }, "no assembly mbp92-99Z999", ""},
-		"this Mac is a PC":                          {pc, KindDetect, "", nil, "hao cannot make images for arbitrary PCs, only genuine Intel Macs", ""},
-		"this Mac is a virtual machine":             {vm, KindDetect, "", nil, "hao has no image of its own for iMac20,1", "generic image"},
-		"this Mac has Apple silicon":                {arm, KindDetect, "", nil, "hao cannot make an image for this Mac", "this Mac is arm64, not an Intel Mac"},
-		"this Mac's processor is too old":           {old, KindDetect, "", nil, "MacBookPro5,3 is not supported", "lacks sse4.1, sse4.2, popcnt"},
-		"this Mac needs an image the release lacks": {air, KindDetect, "", nil, "this release has no image for MacBookAir6,2", ""},
-		"this Mac cannot be read":                   {&mac{fails: []string{"sysctl -n hw.model"}}, KindDetect, "", nil, "this Mac could not be read", "sysctl -n hw.model failed"},
+		"an old Mac": {
+			nil, KindOther, "iMac4,1", nil,
+			"iMac4,1 is not supported", "lacks ssse3",
+		},
+		"a model nobody knows": {
+			nil, KindOther, "Foo1,1", nil,
+			"hao has no model data for this machine (Foo1,1)", "not in OCLP's model table",
+		},
+		"a model that is not proven": {
+			nil, KindModel, "MacBookPro10,2", nil,
+			"MacBookPro10,2 is not a Mac hao has proven", "packs not proven on MacBookPro10,2",
+		},
+		"no such image": {
+			nil, KindGeneric, "nope", nil,
+			"no image profile nope", "",
+		},
+		"an image the release lacks": {
+			nil, KindGeneric, "generic", nil,
+			"release v9.9.9 has no image profile generic", "",
+		},
+		"the blank image": {
+			nil, KindGeneric, "blank", func(r map[string]any) {
+				r["profiles"].(map[string]any)["blank"] = map[string]any{"assembly": "blank-26B131"}
+			},
+			"the blank image has no platform", "",
+		},
+		"a release without a Recovery": {
+			nil, KindModel, "MacBookPro9,2", func(r map[string]any) {
+				r["installer"] = nil
+			},
+			"this release cannot make a USB installer", "",
+		},
+		"a release without the model": {
+			nil, KindOther, "MacBookAir6,2", nil,
+			"this release has no image for MacBookAir6,2", "carries only beta-v0.0.1, golden-gate-26B131",
+		},
+		"a release with another assembly": {
+			nil, KindModel, "MacBookPro9,2", func(r map[string]any) {
+				r["assembly"] = "generic-26B131"
+				delete(r, "profiles")
+			},
+			"assembly generic-26B131 builds for target generic, the Mac is mbp92", "",
+		},
+		"a release whose assembly is gone": {
+			nil, KindModel, "MacBookPro9,2", func(r map[string]any) {
+				r["assembly"] = "mbp92-99Z999"
+			},
+			"no assembly mbp92-99Z999", "",
+		},
+		"this Mac is a PC": {
+			pc, KindDetect, "", nil,
+			"this Mac (Surface Book) is not one this release can install on", nonAppleWhy,
+		},
+		"this Mac is a virtual machine": {
+			vm, KindDetect, "", nil,
+			"this Mac (iMac20,1) is not one this release can install on", nonAppleWhy,
+		},
+		"this Mac has Apple silicon": {
+			arm, KindDetect, "", nil,
+			"hao cannot make an image for this Mac", "this Mac is arm64, not an Intel Mac",
+		},
+		"this Mac's processor is too old": {
+			old, KindDetect, "", nil,
+			"MacBookPro5,3 is not supported", "lacks sse4.2, popcnt",
+		},
+		"this Mac needs an image the release lacks": {
+			air, KindDetect, "", nil,
+			"this release has no image for MacBookAir6,2", "",
+		},
+		"this Mac cannot be read": {
+			unreadable, KindDetect, "", nil,
+			"this Mac could not be read", "sysctl -n hw.model failed",
+		},
 	} {
 		tree := realTree(t)
+
 		h := c.h
 		if h == nil {
-			h = laptop()
+			h = engine.System{}
 		}
+
 		_, err := tree.Choose(ctx, h, release(t, c.change), c.kind, c.mac)
 		if err == nil {
 			t.Errorf("%s: not refused", name)
 			continue
 		}
+
 		if stop := stopOf(t, err); !strings.Contains(stop.What, c.what) || !strings.Contains(stop.Why, c.why) {
 			t.Errorf("%s: %q: %q", name, stop.What, stop.Why)
 		}
+
 		if _, err := os.Stat(tree.Composed); err == nil {
 			t.Errorf("%s: a refusal left files behind", name)
 		}
@@ -577,6 +723,7 @@ func TestADamagedTable(t *testing.T) {
 	if lost == string(whole) {
 		t.Fatal("the table has no patch set Modern Audio to lose")
 	}
+
 	for name, c := range map[string]struct{ file, content, why string }{
 		"cut in half":            {table, cut, table + " cannot be read"},
 		"not a table":            {table, `["models"]`, table + " cannot be read"},
@@ -586,11 +733,19 @@ func TestADamagedTable(t *testing.T) {
 		"damaged rules":          {"release/data/detect-rules.json", "[]", "detect-rules.json"},
 	} {
 		tree := broken(t, c.file, c.content)
-		kind, h := KindOther, engine.Host(laptop())
-		if name == "damaged rules" { // only a Mac that is read asks the rules
+
+		kind := KindOther
+		h := engine.Host(engine.System{})
+		model := "MacBookPro10,2"
+
+		if name == "damaged rules" {
+			// Only hardware detection reads the detection rules.
 			kind = KindDetect
+			h = macBookPro92()
+			model = ""
 		}
-		_, err := tree.Choose(context.Background(), h, release(t, nil), kind, "MacBookPro10,2")
+
+		_, err := tree.Choose(context.Background(), h, release(t, nil), kind, model)
 		if err == nil {
 			t.Errorf("%s: not refused", name)
 			continue
@@ -602,8 +757,11 @@ func TestADamagedTable(t *testing.T) {
 			t.Errorf("%s: a refusal left files behind", name)
 		}
 	}
+
 	// the untouched copy answers
-	if _, err := broken(t, "extra.txt", "").Choose(context.Background(), laptop(), release(t, nil), KindOther, "MacBookPro10,2"); err != nil {
+	if _, err := broken(t, "extra.txt", "").Choose(
+		context.Background(), engine.System{}, release(t, nil), KindOther, "MacBookPro10,2",
+	); err != nil {
 		t.Errorf("the copy itself: %v", err)
 	}
 }
