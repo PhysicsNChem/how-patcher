@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"engine"
 	"errors"
 	"os"
 	"path/filepath"
@@ -196,7 +195,7 @@ func (m *mac) Run(ctx context.Context, argv ...string) ([]byte, error) {
 }
 
 func TestReadMacBookPro92(t *testing.T) {
-	f, err := Read(context.Background(), macBookPro92)
+	f, err := Read(context.Background(), macBookPro92())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +203,7 @@ func TestReadMacBookPro92(t *testing.T) {
 		t.Errorf("facts: %+v", f)
 	}
 	want := []Device{{"8086", "0166", "0300", "gpu", "display"}, {"14e4", "4331", "0280", "wifi", "pci14e4,4331"},
-		{"8086", "1e20", "0403", "audio", "pci8086,1e20"}, {"14e4", "16b4", "0200", "ethernet", "ethernet"}}
+		{"8086", "1e20", "0403", "audio", "Intel HD Audio"}, {"14e4", "1686", "0200", "ethernet", "BCM57766 Ethernet"}}
 	if !slices.Equal(f.Devices, want) {
 		t.Errorf("devices: %+v", f.Devices)
 	}
@@ -298,13 +297,10 @@ func TestAToolThatFailsHangsOrAnswersNonsense(t *testing.T) {
 		t.Errorf("an ended context: %v", err)
 	}
 }
-TestTwoGraphicsCardsAndAnUnknownOne checks that a Mac whose table row names two graphics cards but whose
-// running hardware carries a third, genuinely unknown GPU defers the unknown one whole. The Kepler dGPU is now
-// recognised (10de:0fd5 matches the NVIDIA Kepler rule), so it is kept; the unknown vendor stays out.
+
 func TestTwoGraphicsCardsAndAnUnknownOne(t *testing.T) {
 	tree := realTree(t)
 	m := macBookPro101()
-	m.model, m.board = "MacBookPro10,1", "Mac-C3EC7CD22292981F"
 	// Add a genuinely unknown GPU vendor: not Intel (8086), not NVIDIA (10de) and not AMD (1002) which are the only brands
 	// that ever shipped in an Intel Mac. A vendor outside that whitelist must remain Unknown.
 	m.devices = append(m.devices, pci(0xdead, 0xbeef, 0x030000, "Mystery GPU"))
