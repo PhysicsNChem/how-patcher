@@ -1,0 +1,21 @@
+{
+"format": 1,
+"description": "Nvidia Kepler (GT 650M, GTX 660M, GTX 680MX etc.): OCLP Kepler kexts",
+"detect": {
+  "oclp_patchsets": [
+  "Nvidia Kepler"
+  ]
+},
+  "oclp_patchsets": [
+    "Nvidia Kepler"
+  ],
+  "phase": "installer",
+  "proven_on": [
+    "MacBookPro10,1",
+    "iMac13,1",
+    "iMac13,2"
+  ],
+  "layer": "platform",
+  "kind": "gpu",
+  "platform": "apple-intel"
+}
