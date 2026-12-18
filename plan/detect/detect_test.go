@@ -66,7 +66,7 @@ func laptop() *mac {
 // Its display topology differs from the 2012 iMac, where the Kepler dGPU is wired straight to the panel.
 func macBookPro101() *mac {
 	m := laptop()
-	m.model, m.board = "MacBookPro9,1", "Mac-4B7AC7E43945597E"
+	m.model, m.board = "MacBookPro10,1", "Mac-C3EC7CD22292981F"
 	m.cpu = "Intel(R) Core(TM) i7-3720QM CPU @ 2.60GHz"
 	m.devices = append([]any{pci(0x10de, 0x0fd5, 0x030000, "GeForce GT 650M")}, m.devices...)
 	return m
@@ -93,7 +93,7 @@ func iMac132() *mac {
 // cpuTooOld is a synthetic fixture whose CPU falls below Hao's runtime floor, used to test the CPU refusal path.
 func cpuTooOld() *mac {
 	m := laptop()
-	m.model, m.board = "MacBookPro10,1", "Mac-C3EC7CD22292981F"
+	m.model, m.board = "MacBookPro5,3", "Mac-F22587C8"
 	m.features = "FPU SSE SSE2 SSE3 SSSE3"
 	return m
 }
