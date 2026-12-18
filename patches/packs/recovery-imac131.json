@@ -1,0 +1,18 @@
+{
+ "format": 1,
+ "description": "The installer's Recovery: the MacBookPro9,2's drivers (hao create-installer).",
+ "detect": {
+  "board_ids": [
+   "Mac-00BE6ED71E35EB86"
+  ]
+ },
+ "opt_in": true,
+ "phase": "installer",
+ "proven_on": [
+  "iMac13,1"
+ ],
+ "oclp_patchsets": [],
+ "layer": "platform",
+ "kind": "recovery",
+ "platform": "apple-intel"
+}
