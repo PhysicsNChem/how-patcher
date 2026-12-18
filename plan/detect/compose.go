@@ -282,7 +282,6 @@ func (t *Tree) Compose(p *Profile, model string, golden bool) (*Target, error) {
     }
 
     var missing []string
-		var missing []string
 		for _, s := range sets {
 			if !cover[s] {
 				missing = append(missing, s)
