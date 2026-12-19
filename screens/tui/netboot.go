@@ -71,10 +71,10 @@ const filesRow = "files"
 // preselect lists what can be installed again, and chooses the first image for the Mac hao is set up for until the person
 // chooses.
 func (p *netbootPage) preselect(m *UI) {
-	rows := []choice{{id: filesRow, name: "The installation files", value: "built there", quiet: true, about: "the MacBook Pro builds macOS 27 from them"}}
+	rows := []choice{{id: filesRow, name: "The installation files", value: "built there", quiet: true, about: "the target Mac builds macOS Golden Gate from them"}}
 	first := ""
 	for _, im := range p.offers(m)[1:] {
-		about := "an image: macOS 27 already put together"
+		about := "an image: macOS Golden Gate already put together"
 		if im.Model != "" {
 			about += " for " + im.Model
 		}
@@ -144,7 +144,7 @@ func (p *netbootPage) tiles(m *UI) []tile {
 	case c != nil:
 		cable = tile{"Cable", c.Port, "connected", on.Mark(engine.OK)}
 	}
-	what, note := "the installation files", "built on the MacBook Pro"
+	what, note := "the installation files", "built on the target Mac"
 	if im := p.offer(m); im != nil {
 		what, note = im.Name, engine.HumanSize(im.Bytes)
 	}
@@ -155,7 +155,7 @@ func (p *netbootPage) tiles(m *UI) []tile {
 // wired ports of this Mac.
 func (p *netbootPage) how(m *UI, on *look, w int, more bool) []string {
 	lines := append([]string{on.s.Muted.Render("How it goes")}, steps(on, []string{"Connect the two Macs with an Ethernet cable", "Press enter here and give your password",
-		"Restart the MacBook Pro and hold N until a globe appears", "Compare the six digits on both Macs", "Choose the disk on the MacBook Pro"}, min(w, prose))...)
+		"Restart the target Mac and hold N until a globe appears", "Compare the six digits on both Macs", "Choose the disk on the MacBook Pro"}, min(w, prose))...)
 	if !more {
 		return lines
 	}
@@ -202,7 +202,7 @@ func (p *netbootPage) draw(m *UI, h int) ([]string, []hit) {
 	facts := factsBand(s, l, p.tiles(m))
 	nx := next{}
 	if p.ready() {
-		nx = next{does: "start NetBoot", then: "then the MacBook Pro starts while you hold N"}
+		nx = next{does: "start NetBoot", then: "then the target Mac starts while you hold N"}
 	}
 	bare := 4 + len(p.rows.rows)
 	full := bare + 1 + len(p.how(m, on, l.w-4, false))
