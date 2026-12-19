@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/lythka/hao/core/work"
 	"github.com/lythka/hao/core/pyjson"
+	"github.com/lythka/hao/core/work"
 )
 
 // Support is how far hao supports a Mac.
@@ -114,29 +114,30 @@ var notAlnum = regexp.MustCompile(`[^a-z0-9]+`)
 func nameFor(model string) string {
 	return strings.Trim(notAlnum.ReplaceAllString(strings.ToLower(model), "-"), "-")
 }
+
 // detectedGraphics reports whether an OCLP graphics item matches a GPU found on the actual Mac.
 // The second return value says whether a usable hardware inventory exists.
 func detectedGraphics(p *Profile, item string) (bool, bool) {
-    // A named model has no actual machine inventory.
-    if p == nil || p.From == "model" || len(p.GPU) == 0 {
-        return false, false
-    }
+	// A named model has no actual machine inventory.
+	if p == nil || p.From == "model" || len(p.GPU) == 0 {
+		return false, false
+	}
 
-    name, ok := strings.CutPrefix(item, "Graphics:")
-    if !ok {
-        return false, false
-    }
+	name, ok := strings.CutPrefix(item, "Graphics:")
+	if !ok {
+		return false, false
+	}
 
-    name = strings.TrimSpace(name)
+	name = strings.TrimSpace(name)
 
-    for _, m := range p.Matched {
-        if m.Role == "gpu" &&
-            strings.HasPrefix(key(m.Family), key(name)) {
-            return true, true
-        }
-    }
+	for _, m := range p.Matched {
+		if m.Role == "gpu" &&
+			strings.HasPrefix(key(m.Family), key(name)) {
+			return true, true
+		}
+	}
 
-    return true, false
+	return true, false
 }
 
 func key(s string) string { return notAlnum.ReplaceAllString(strings.ToLower(s), "") }
@@ -272,16 +273,18 @@ func (t *Tree) Compose(p *Profile, model string, golden bool) (*Target, error) {
 	out := &Target{Name: nameFor(model), Kept: []string{}, Deferred: []string{}, Notes: notes}
 	want := map[string]bool{}
 	for _, x := range list(get(row, "hardware")) {
-    item, sets := str(get(x, "name")), strs(get(x, "patchsets"))
+		item, sets := str(get(x, "name")), strs(get(x, "patchsets"))
 
-    // Skip graphics that are not present on the detected Mac.
-    if known, present := detectedGraphics(p, item); known && !present {
-        out.Deferred = append(out.Deferred, item)
-        out.Notes = append(out.Notes, item+": not detected on this Mac")
-        continue
-    }
+		// Skip graphics that are not present on the detected Mac.
+		if known, present := detectedGraphics(p, item); known && !present {
+			l := LeftOut{Item: item}
+			out.Deferred = append(out.Deferred, item)
+			out.Left = append(out.Left, l)
+			out.Notes = append(out.Notes, item+": not detected on this Mac")
+			continue
+		}
 
-    var missing []string
+		var missing []string
 		for _, s := range sets {
 			if !cover[s] {
 				missing = append(missing, s)

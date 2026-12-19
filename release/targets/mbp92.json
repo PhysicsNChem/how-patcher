@@ -312,7 +312,7 @@
    "serial_settings": "None",
    "opencore_debug": false,
    "showpicker": false,
-   "oc_timeout": 0,
+   "oc_timeout": 5,
    "disable_mediaanalysisd": true,
    "boot_efi": false
   }

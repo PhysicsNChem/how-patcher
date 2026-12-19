@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lythka/hao/plan/sys"
-	"github.com/lythka/hao/core/work"
 	"github.com/lythka/hao/core/pyjson"
+	"github.com/lythka/hao/core/work"
+	"github.com/lythka/hao/plan/sys"
 )
 
 // The tree these tests read is the one this package is in.
@@ -46,78 +46,79 @@ func utf16le(s string) []byte {
 
 // mac is a fake Mac: the proven laptop unless changed. A nil answer is a tool that fails.
 type mac struct {
-	model, board, machine, firmware           string
-	cpu, features    						  string
-	devices                                   []any
-	answers                                   map[string][]byte // by command, in place of the usual answer
-	fails                                     []string
+	model, board, machine, firmware string
+	cpu, features                   string
+	devices                         []any
+	answers                         map[string][]byte // by command, in place of the usual answer
+	fails                           []string
 }
 
 func bcm4331() any {
-    return pci(0x14e4, 0x4331, 0x028000, "BCM4331")
+	return pci(0x14e4, 0x4331, 0x028000, "BCM4331")
 }
 
 func ivyBridgeGraphics() any {
 	return pci(0x8086, 0x0166, 0x030000, "Intel HD Graphics")
 }
 func ivyBridgeAudio() any {
-    return pci(0x8086, 0x1e20, 0x040300, "Intel HD Audio")
+	return pci(0x8086, 0x1e20, 0x040300, "Intel HD Audio")
 }
 
 func bcm57766() any {
-    return pci(0x14e4, 0x1686, 0x020000, "BCM57766 Ethernet")
+	return pci(0x14e4, 0x1686, 0x020000, "BCM57766 Ethernet")
+}
+func bcm57765() any {
+	return pci(0x14e4, 0x16b4, 0x020000, "BCM57765 Ethernet")
 }
 
-
-
 func macBookPro92() *mac {
-    return &mac{
-        model: "MacBookPro9,2",
-        board: "Mac-6F01561E16C75D06",
-        machine: "x86_64",
-        firmware: "Apple",
-        cpu: "Intel(R) Core(TM) i5-3210M CPU @ 2.50GHz",
-        features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1 SSE4.2 POPCNT AES AVX1.0 RDRAND F16C",
-        devices: []any{
-            ivyBridgeGraphics(),
-            bcm4331(),
-            ivyBridgeAudio(),
-            pci(0x14e4, 0x16b4, 0x020000, "ethernet"),
-        },
-    }
+	return &mac{
+		model:    "MacBookPro9,2",
+		board:    "Mac-6F01561E16C75D06",
+		machine:  "x86_64",
+		firmware: "Apple",
+		cpu:      "Intel(R) Core(TM) i5-3210M CPU @ 2.50GHz",
+		features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1 SSE4.2 POPCNT AES AVX1.0 RDRAND F16C",
+		devices: []any{
+			ivyBridgeGraphics(),
+			bcm4331(),
+			ivyBridgeAudio(),
+			bcm57765(),
+		},
+	}
 }
 
 // macBookPro101 is the 2012 15-inch MacBook Pro: Intel Ivy Bridge iGPU plus an NVIDIA Kepler dGPU,
 // with a non-standard GMUX managed by the SMC switching the panel between them without dropping frames.
 // Its display topology differs from the 2012 iMac, where the Kepler dGPU is wired straight to the panel.
 func macBookPro101() *mac {
-    return &mac{
-        model:    "MacBookPro10,1",
-        board:    "Mac-C3EC7CD22292981F",
-        machine:  "x86_64",
-        firmware: "Apple",
-        cpu:      "Intel(R) Core(TM) i7-3720QM CPU @ 2.60GHz",
-        features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1 SSE4.2 POPCNT AES AVX1.0 RDRAND F16C",
-        devices: []any{
-            ivyBridgeGraphics(),
-            bcm4331(),
-            ivyBridgeAudio(),
-            pci(0x10de, 0x0fd5, 0x030000, "GeForce GT 650M"),
-        },
-    }
+	return &mac{
+		model:    "MacBookPro10,1",
+		board:    "Mac-C3EC7CD22292981F",
+		machine:  "x86_64",
+		firmware: "Apple",
+		cpu:      "Intel(R) Core(TM) i7-3720QM CPU @ 2.60GHz",
+		features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1 SSE4.2 POPCNT AES AVX1.0 RDRAND F16C",
+		devices: []any{
+			ivyBridgeGraphics(),
+			bcm4331(),
+			ivyBridgeAudio(),
+			pci(0x10de, 0x0fd5, 0x030000, "GeForce GT 650M"),
+		},
+	}
 }
+
 // iMac131 is the 21.5-inch Late 2012 iMac: a single NVIDIA Kepler dGPU wired straight to the panel,
 // The Intel iGPU is disabled in firmware; there is no GMUX.
 func iMac131() *mac {
 	return &mac{model: "iMac13,1", board: "Mac-00BE6ED71E35EB86", machine: "x86_64", firmware: "Apple",
-		cpu: "Intel(R) Core(TM) i5-3335S CPU @ 2.70GHz",
+		cpu:      "Intel(R) Core(TM) i5-3335S CPU @ 2.70GHz",
 		features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1 SSE4.2 POPCNT AES AVX1.0 RDRAND F16C",
 		devices: []any{bcm4331(),
 			ivyBridgeAudio(),
 			pci(0x10de, 0x0fd5, 0x030000, "GeForce GT 650M"),
 			bcm57766(),
-			},
-			   
+		},
 	}
 }
 
@@ -125,24 +126,22 @@ func iMac131() *mac {
 // The Intel iGPU is disabled in firmware; there is no GMUX.
 func iMac132() *mac {
 	return &mac{model: "iMac13,2", board: "Mac-FC02E91DDD3FA6A4", machine: "x86_64", firmware: "Apple",
-		cpu: "Intel(R) Core(TM) i5-3470S CPU @ 2.90GHz",
+		cpu:      "Intel(R) Core(TM) i5-3470S CPU @ 2.90GHz",
 		features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1 SSE4.2 POPCNT AES AVX1.0 RDRAND F16C",
 		devices: []any{bcm4331(),
-		ivyBridgeAudio(),
-		 pci(0x10de, 0x0fd4, 0x030000, "GeForce GTX 660M"),
-		bcm57766(),			   
+			ivyBridgeAudio(),
+			pci(0x10de, 0x0fe0, 0x030000, "GeForce GTX 660M"),
+			bcm57766(),
 		},
-			   
 	}
 }
 
 // cpuTooOld is a synthetic fixture whose CPU falls below Hao's runtime floor, used to test the CPU refusal path.
 func cpuTooOld() *mac {
-	return &mac {model: "MacBookPro5,3", board: "Mac-F22587C8", machine: "x86_64", firmware: "Apple",
-				 cpu: "Intel(R) Core(TM)2 Duo T9600 @ 2.80GHz",
-	features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1", devices: nil}
+	return &mac{model: "MacBookPro5,3", board: "Mac-F22587C8", machine: "x86_64", firmware: "Apple",
+		cpu:      "Intel(R) Core(TM)2 Duo T9600 @ 2.80GHz",
+		features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1", devices: nil}
 }
-
 
 func (m *mac) Run(ctx context.Context, argv ...string) ([]byte, error) {
 	cmd := strings.Join(argv, " ")
@@ -202,8 +201,8 @@ func TestReadMacBookPro92(t *testing.T) {
 	if f.Model != "MacBookPro9,2" || f.Board != "Mac-6F01561E16C75D06" || f.Machine != "x86_64" || f.Firmware != "Apple" || f.Memory != 8<<30 {
 		t.Errorf("facts: %+v", f)
 	}
-	want := []Device{{"8086", "0166", "0300", "gpu", "display"}, {"14e4", "4331", "0280", "wifi", "pci14e4,4331"},
-		{"8086", "1e20", "0403", "audio", "Intel HD Audio"}, {"14e4", "1686", "0200", "ethernet", "BCM57766 Ethernet"}}
+	want := []Device{{"8086", "0166", "0300", "gpu", "Intel HD Graphics"}, {"14e4", "4331", "0280", "wifi", "BCM4331"},
+		{"8086", "1e20", "0403", "audio", "Intel HD Audio"}, {"14e4", "16b4", "0200", "ethernet", "BCM57765 Ethernet"}}
 	if !slices.Equal(f.Devices, want) {
 		t.Errorf("devices: %+v", f.Devices)
 	}
@@ -298,46 +297,109 @@ func TestAToolThatFailsHangsOrAnswersNonsense(t *testing.T) {
 	}
 }
 
-func TestTwoGraphicsCardsAndAnUnknownOne(t *testing.T) {
+func TestRecordedProfileWithKnownAndUnknownGPUs(t *testing.T) {
 	tree := realTree(t)
 	m := macBookPro101()
+
+	// The MacBookPro10,1 fixture normally has a recognised NVIDIA GPU.
+	// Replace its device ID with one absent from detect-rules.json.
+	replacedNvidia := false
+	for i, device := range m.devices {
+		d, ok := device.(map[string]any)
+		if !ok {
+			continue
+		}
+		vendor, ok := d["vendor-id"].([]byte)
+		if ok && len(vendor) >= 2 && vendor[0] == 0xde && vendor[1] == 0x10 {
+			m.devices[i] = pci(0x10de, 0xffff, 0x030000, "Unrecognised NVIDIA GPU")
+			replacedNvidia = true
+			break
+		}
+	}
+	if !replacedNvidia {
+		t.Fatal("the MacBookPro10,1 fixture has no NVIDIA GPU to replace")
+	}
+
 	// Add a genuinely unknown GPU vendor: not Intel (8086), not NVIDIA (10de) and not AMD (1002) which are the only brands
 	// that ever shipped in an Intel Mac. A vendor outside that whitelist must remain Unknown.
 	m.devices = append(m.devices, pci(0xdead, 0xbeef, 0x030000, "Mystery GPU"))
+
 	f, err := Read(context.Background(), m)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	p, err := tree.Profile(f)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.GPU) != 3 || len(p.Unknown) != 1 || p.Unknown[0] != (Unknown{"gpu", "dead:beef", "Mystery GPU"}) || p.Source.Kind != "rules" {
-		t.Fatalf("profile: %d graphics cards, unknown %+v, from %s", len(p.GPU), p.Unknown, p.Source.Kind)
+
+	wantUnknown := []Unknown{
+		{"gpu", "10de:ffff", "Unrecognised NVIDIA GPU"},
+		{"gpu", "dead:beef", "Mystery GPU"},
 	}
-	if reasons := tree.notProven(p); !slices.Contains(reasons, "unknown GPU dead:beef (Mystery GPU): no rule picks its packs") {
-		t.Errorf("reasons: %q", reasons)
+
+	if len(p.GPU) != 3 ||
+		!slices.Equal(p.Unknown, wantUnknown) ||
+		p.Source.Kind != "recorded" {
+		t.Fatalf("profile: %d graphics cards, unknown %+v, from %s",
+			len(p.GPU), p.Unknown, p.Source.Kind)
 	}
+
+	reasons := tree.notProven(p)
+	for _, reason := range []string{
+		"unknown GPU 10de:ffff (Unrecognised NVIDIA GPU): no rule picks its packs",
+		"unknown GPU dead:beef (Mystery GPU): no rule picks its packs",
+	} {
+		if !slices.Contains(reasons, reason) {
+			t.Errorf("missing reason %q: %q", reason, reasons)
+		}
+	}
+
 	r, err := tree.Compose(p, "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if r, err = tree.Fit(r); err != nil {
 		t.Fatal(err)
 	}
-	if r.Support != Partial || !slices.ContainsFunc(r.Deferred, func(d string) bool { return strings.HasPrefix(d, "Graphics: Nvidia") }) {
-		t.Errorf("support %s, kept %q, left out %q", r.Support, r.Kept, r.Deferred)
+
+	if r.Support != Partial ||
+		!slices.ContainsFunc(r.Deferred, func(d string) bool {
+			return strings.HasPrefix(d, "Graphics: Nvidia")
+		}) {
+		t.Errorf("support %s, kept %q, left out %q",
+			r.Support, r.Kept, r.Deferred)
 	}
+
 	without := r.Without()
-	if len(without) == 0 || !strings.HasPrefix(without[0], "Graphics run in software") {
+	if len(without) == 0 ||
+		!strings.HasPrefix(without[0], "Graphics run in software") {
 		t.Errorf("what it is without: %q", without)
 	}
+
+	var nvidia, mystery bool
+
 	for _, d := range list(get(get(r.Doc, "facts"), "devices")) {
-		if str(get(d, "vendor_id")) == "0x10de" && str(get(d, "class_code")) == "0x030000" {
-			return
+		vendor := str(get(d, "vendor_id"))
+		device := str(get(d, "device_id"))
+		class := str(get(d, "class_code"))
+
+		if vendor == "0x10de" && device == "0xffff" && class == "0x030000" {
+			nvidia = true
+		}
+		if vendor == "0xdead" && device == "0xbeef" && class == "0x030000" {
+			mystery = true
 		}
 	}
-	t.Error("the target does not name the second card")
+
+	if !nvidia {
+		t.Error("the target does not retain the unrecognised NVIDIA GPU")
+	}
+	if !mystery {
+		t.Error("the target does not retain the unknown GPU in its device facts")
+	}
 }
 
 func TestNvidiaKeplerRecognition(t *testing.T) {
@@ -372,9 +434,9 @@ func TestNvidiaKeplerRecognition(t *testing.T) {
 				n = n<<4 | d
 			}
 			m := &mac{model: "iMac13,2", board: "Mac-FC02E91DDD3FA6A4", machine: "x86_64", firmware: "Apple",
-				cpu: "Intel(R) Core(TM) i5-3470S CPU @ 3.10GHz",
+				cpu:      "Intel(R) Core(TM) i5-3470S CPU @ 3.10GHz",
 				features: "FPU SSE SSE2 SSE3 SSSE3 SSE4.1 SSE4.2 POPCNT AES AVX1.0 RDRAND F16C",
-				devices: []any{pci(0x10de, n, 0x030000, "Kepler GPU")}}
+				devices:  []any{pci(0x10de, n, 0x030000, "Kepler GPU")}}
 			f, err := Read(context.Background(), m)
 			if err != nil {
 				t.Fatal(err)
@@ -411,7 +473,6 @@ func TestNvidiaKeplerRecognition(t *testing.T) {
 		t.Errorf("the profile did not pick up the Nvidia Kepler patch set: %q", p.Patchsets)
 	}
 }
-
 
 func TestTheProvenMacNeverChanges(t *testing.T) {
 	tree := realTree(t)
@@ -638,7 +699,8 @@ func TestRefusals(t *testing.T) {
 		},
 		"this Mac is a virtual machine": {
 			vm, KindDetect, "", nil,
-			"this Mac (iMac20,1) is not one this release can install on", nonAppleWhy,
+			"hao has no image of its own for iMac20,1",
+			"that model identifier is the one the generic image gives a virtual machine or a PC",
 		},
 		"this Mac has Apple silicon": {
 			arm, KindDetect, "", nil,

@@ -1,5 +1,4 @@
 {
-  "comment": "DRAFT ONLY. Model identity and stock OCLP patch-set order are sourced from the repository's OCLP model table. PCI vendor/device/class IDs and IOACPI paths are captured from this iMac13,2's Catalina Recovery IOService registry (IOPCIDevice nodes). PCI paths are reconstructed from the captured pcidebug bus/device/function values and parent bridge topology. The archive's file named IODeviceTree.txt is actually a USB-plane dump, so this is not yet a complete IODeviceTree capture. Do not treat as boot-proven or release-ready until the proper IODeviceTree/EFI capture, OCLP overlay, ESP, USB map, ACPI and generated EFI provenance have been reviewed.",
   "model": "iMac13,2",
   "board_id": "Mac-FC02E91DDD3FA6A4",
   "gpu": "NVIDIA GeForce GTX 660M (Kepler); Intel Ivy Bridge graphics function 8086:0152 is also PCI-enumerated somehow",
