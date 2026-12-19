@@ -1,8 +1,8 @@
 # hao-patcher
 
-For owners of a 2012 13-inch MacBook Pro: run **macOS 27 (Golden Gate)** on it, installed from another Mac over an Ethernet cable or from a USB installer.
+For owners of Ivy Bridge Macs: run **macOS Golden Gate (version 27.2.1) ** on it, installed from another Mac over an Ethernet cable or from a USB installer.
 
-macOS 27.2.1 (26B131). Developer preview, for a test Mac only.
+Developer preview, for a test Mac only.
 
 macOS 27 does not support Intel Macs, so the image is built in layers: Golden Gate's own System and Data, the Intel
 kernel extensions, drivers and boot files macOS 26 (Tahoe) still ships, legacy hardware support from OpenCore Legacy
@@ -36,7 +36,7 @@ Intel Macs are untested. Tested with macOS 27.2.1 (26B131).
 | Startup | Apple logo only; Setup Assistant, account creation, automatic login. The first start-up after installing stays busy for several minutes |
 | Speed | The system's shared cache is rebuilt for this Mac during installation, with Swift metadata captured from use and Objective-C and Swift optimizations |
 | Desktop | Menu bar, Dock, Finder, Liquid Glass, Control Center, Spotlight indexing, login window, lock screen |
-| Graphics | Accelerated Metal through OpenCore Legacy Patcher's Metal, argument buffers, ASTC textures, hardware video decoding (YouTube 1080p) |
+| Graphics | Accelerated Metal through OpenCore Legacy Patcher's Metal, argument buffers, ASTC textures |
 | Connectivity | Wi-Fi (joins from Setup Assistant and System Settings, remembered networks at startup), Ethernet, Bluetooth, AirDrop, AirPlay display discovery, sound on AirPlay speakers |
 | Audio and input | Speakers, camera and microphone, brightness keys, keyboard backlight, built-in keyboard and trackpad; external USB keyboard and mouse |
 | Power and ports | Sleep and wake (including the lid), battery level and charging, USB 3 at USB 3 speed, SD card slot |
