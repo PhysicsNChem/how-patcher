@@ -4,7 +4,7 @@ For owners of Ivy Bridge Macs: run **macOS Golden Gate (version 27.2.1) ** on it
 
 Developer preview, for a test Mac only.
 
-macOS 27 does not support Intel Macs, so the image is built in layers: Golden Gate's own System and Data, the Intel
+macOS Golden Gate does not support Intel Macs, so the image is built in layers: Golden Gate's own System and Data, the Intel
 kernel extensions, drivers and boot files macOS 26 (Tahoe) still ships, legacy hardware support from OpenCore Legacy
 Patcher, a set of compatibility fixes, and [hao-runtime](https://github.com/lythka/hao-runtime), which runs Golden
 Gate's ARM-only programs on the Intel CPU.
@@ -15,7 +15,7 @@ Gate's ARM-only programs on the Intel CPU.
 
 ### Accelerated Metal on the Intel HD 4000
 
-Maps draws its satellite view and 3D buildings with Apple's shader libraries, repaired so the HD 4000's legacy Metal
+Maps draws its satellite view and 3D buildings with Apple's shader libraries, repaired so the legacy Metal
 compiler accepts them. Weather's maps need argument buffers and ASTC textures,
 which that legacy stack lacks; hao-patcher adds both to the shader compiler and the driver:
 
