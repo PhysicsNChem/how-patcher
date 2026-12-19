@@ -91,10 +91,10 @@ class RuntimeTool(unittest.TestCase):
         import pwd
         name = pwd.getpwuid(os.getuid()).pw_name
         M['let_in'](self.r.work, os.getuid(), name)                 # already theirs: unchanged
-        self.assertNotIn('allow search', subprocess.run(['ls', '-led', str(self.r.work)], capture_output=True,
+        self.assertNotIn('allow search', subprocess.run(['/bin/ls', '-led', str(self.r.work)], capture_output=True,
                                                         text=True).stdout)
         M['let_in'](self.r.work, os.getuid() + 1, name)             # root's: an ACL entry for that user only
-        acl = subprocess.run(['ls', '-led', str(self.r.work)], capture_output=True, text=True).stdout
+        acl = subprocess.run(['/bin/ls', '-led', str(self.r.work)], capture_output=True, text=True).stdout
         self.assertIn('user:%s allow search' % name, acl)
 
     def test_user_tmp_must_be_private(self):

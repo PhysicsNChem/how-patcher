@@ -238,7 +238,7 @@ def prepare_cryptex_cache(recipe, share, store, lockrows, locks):
         if data.get('lines',[])[:len(lines)]!=lines:continue
         target=out/'in'/entry.parent.name
         # APFS clones: free, and the guest's copy can never write into the store
-        subprocess.run(['cp','-cR',str(entry.parent),str(target)],check=True)
+        subprocess.run(['/bin/cp','-cR',str(entry.parent),str(target)],check=True)
         staged.append(entry.parent.name)
     return dict(host_key=host_key,staged=staged,store=str(store))
 
@@ -293,7 +293,7 @@ def prepare_cache_family(recipe, share, store):
     staged=[]
     if (Path(store)/key/'entry.json').is_file():
         # APFS clones: free, and the guest's copy can never write into the store
-        subprocess.run(['cp','-cR',str(Path(store)/key),str(out/'in'/key)],check=True)
+        subprocess.run(['/bin/cp','-cR',str(Path(store)/key),str(out/'in'/key)],check=True)
         staged.append(key)
     print('golden-run: shared-cache family %s: %s'%(key,'staged from the store' if staged else 'not stored: the build '
           'phase builds it'),flush=True)
@@ -325,7 +325,7 @@ def start_host_family(recipe, share, store, record, base, work, command, run_job
             if result['key']!=record['key']:
                 raise RuntimeError('host family key %s, the build\'s %s'%(result['key'],record['key']))
             partial=share/'cache-family/in'/('.host-'+record['key'])
-            subprocess.run(['cp','-cR',str(Path(store)/record['key']),str(partial)],check=True)
+            subprocess.run(['/bin/cp','-cR',str(Path(store)/record['key']),str(partial)],check=True)
             os.rename(partial,share/'cache-family/in'/record['key'])
             record['host']=dict(result,outcome='stored',base=str(base))
         except HOST_CACHE['Skip'] as x:
@@ -1358,7 +1358,7 @@ def restage_for_resume(share, attempt, changed_posts, recipe, command):
     ATTEMPT/assembly-source, and stage each post recipe of CHANGED_POSTS again as inputs.sh does (patches/NAME, its
     make.sh output in build/), its staged inputs/ moved over and the old folder kept in ATTEMPT/post."""
     source=share/'assembly-source'
-    subprocess.run(['cp','-cR',str(source),str(attempt/'assembly-source')],check=True)
+    subprocess.run(['/bin/cp','-cR',str(source),str(attempt/'assembly-source')],check=True)
     for rel,path in assembly_source_files(recipe).items():
         (source/rel).parent.mkdir(parents=True,exist_ok=True);shutil.copy2(path,source/rel)
     folders={name:folder for stage,name,folder in set_order(share) if stage=='post'}

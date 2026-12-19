@@ -121,7 +121,7 @@ def main():
                 else:
                     image = source
                 # Keep the exact extraction as provenance; APFS clone avoids a second allocation.
-                subprocess.run(['cp', '-c', str(image), str(output)], check=True)
+                subprocess.run(['/bin/cp', '-c', str(image), str(output)], check=True)
                 record['components'][role] = dict(member=name, sha256=digest(output),
                                                    size=output.stat().st_size)
                 save()

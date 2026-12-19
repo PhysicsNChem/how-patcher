@@ -676,17 +676,7 @@ No swapped files on it.
 
 Image 8fb92d5, pushed 2026-11-14 10:11:23 (built 2026-11-14 09:13 from d970c5b3, set dev-bs-test).
 
-18 trial swaps not listed (15 resolved in the private resolution file).
-
-10 more swaps since the push are no longer there (restored or removed; read over SSH).
-
-| Swapped | Path | sha256 | State | On the laptop |
-|---|---|---|---|---|
-| 2026-11-14 16:04:23 | `/usr/lib/hao/libhao.dylib` | b8f0480f | proven, row hao_runtime | there |
-| 2026-11-14 16:17:41 | `/Library/LaunchDaemons/org.hao.slice-guard.plist` | a53b4de7 | trial, recipe golden-gate-appstore-slices | there |
-| 2026-11-14 16:17:41 | `/usr/local/libexec/hao-slice-guard` | 45466f53 | trial, recipe golden-gate-appstore-slices | there |
-| 2026-11-14 19:57:09 | `/System/Library/PrivateFrameworks/DeviceToDeviceManager.framework/PlugIns/awdl_d2d.bundle/Contents/_CodeSignature/CodeResources` | 54c07b4c | proven, row tahoe_native_donors | there |
-| 2026-11-15 16:25:50 | `/usr/lib/hao/libhao-imessage-wifi-test.dylib` | d5aa7a8c | trial, recipe golden-gate-ids | there |
+No swapped files on it.
 
 ## 4. Drift
 
@@ -708,8 +698,3 @@ Image 8fb92d5, pushed 2026-11-14 10:11:23 (built 2026-11-14 09:13 from d970c5b3,
 - row tahoe_boot_donors cc52dedc is in no image yet (images have 02a2dd2a, 12e52f5a, 2bef5543).
 - row user_template_golden_gate 7db2a762 is in no image yet (images have 4e8121b7).
 - row windowserver_filter_shim 7c43ca4e is in no image yet (images have 6cc11d3b).
-- Test machine B: `/usr/lib/hao/libhao.dylib` (b8f0480f) differs from image 8fb92d5: row hao_runtime.
-- Test machine B: `/Library/LaunchDaemons/org.hao.slice-guard.plist` (a53b4de7) differs from image 8fb92d5: recipe golden-gate-appstore-slices.
-- Test machine B: `/usr/local/libexec/hao-slice-guard` (45466f53) differs from image 8fb92d5: recipe golden-gate-appstore-slices.
-- Test machine B: `/System/Library/PrivateFrameworks/DeviceToDeviceManager.framework/PlugIns/awdl_d2d.bundle/Contents/_CodeSignature/CodeResources` (54c07b4c) differs from image 8fb92d5: row tahoe_native_donors.
-- Test machine B: `/usr/lib/hao/libhao-imessage-wifi-test.dylib` (d5aa7a8c) differs from image 8fb92d5: recipe golden-gate-ids.
