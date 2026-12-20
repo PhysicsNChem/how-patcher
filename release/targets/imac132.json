@@ -350,6 +350,10 @@
     }
   },
   "platform_data": {
+    "model_gates": {
+      "renamed": "iNac13,2",
+      "note": "iNac13,2's entry in the unsupported-model lists of macOS 12+ features, renamed by golden-gate-userspace's cryptex build"
+    },
     "opencore_reasons": {
       "kext:ECM-Override.kext": "OCLP (codeless payload): AppleUSBECM matching override. OCLP includes it on pre-Sonoma models to force-load the kernel ECM driver and avoid a DriverKit ECM/IOSkywalk conflict when legacy Wi-Fi patches downgrade IOSkywalk.",
       "kext:USB-Map.kext": "OCLP usb_map.py (codeless): model-specific iMac13,2 USB port map. OCLP classifies this model as needing a USB map from Ventura. Active for Darwin 22.0.0 through 24.99.99.",
