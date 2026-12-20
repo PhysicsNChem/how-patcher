@@ -10,6 +10,11 @@
     "firmware": "none",
     "note": "IOService marks the IGPU node registered, matched and active; the iGPU still has no role in driving the display"
   },
+  "esp": {
+    "path": "store/cache/esp/01-pristine-ESP.tar",
+    "sha256": "2c1a6cd8121642512ef074940df9690669a80a2ba233e34825b11a3dd0fcede7",
+    "note": "the ESP as OCLP 3.0.0-rc.5 installed it on this model (EFI/OC, CoreServices/boot.efi, .VolumeIcon.icns)"
+  },
   "oclp_hardware_profile": {
     "format": 1,
     "sources": {
