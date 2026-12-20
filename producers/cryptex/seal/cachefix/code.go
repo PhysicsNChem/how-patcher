@@ -410,7 +410,7 @@ func (x *X86) ModelGates(gates Gates, target Target) (*Plan, error) {
 						break
 					}
 					hits = append(hits, hit{s[0], text, from + k + 1})
-					from += k + len(needle)
+					from += k + 1
 				}
 			}
 			if len(hits) != 1 {

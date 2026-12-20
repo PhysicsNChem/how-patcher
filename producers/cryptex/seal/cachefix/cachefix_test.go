@@ -147,11 +147,21 @@ func asRows(p *Plan) map[string][][]any {
 }
 
 func TestCodeRepairs(t *testing.T) {
-	const target = `{"model_gates": {"renamed": "NacBookPro9,2"}}`
 	gates := Gates{Images: []struct {
 		Path    string `json:"path"`
 		Feature string `json:"feature"`
 	}{{"/gate", "Sidecar"}}}
+
+	targets := []struct {
+		model   string
+		renamed string
+	}{
+		{"MacBookPro9,2", "NacBookPro9,2"},
+		{"iMac13,2", "iNac13,2"},
+		{"iMac13,1", "iNac13,1"},
+		{"MacBookPro10,1", "NacBookPro10,1"},
+	}
+
 	cases := []struct {
 		name      string
 		shift     int
@@ -160,11 +170,28 @@ func TestCodeRepairs(t *testing.T) {
 		wantOK    bool
 		wantGates bool
 	}{
-		{"as authored", 0, false, "\x00MacBookAir7,2\x00MacBookPro9,1\x00MacBookPro9,2\x00MacBookPro10,1\x00", true, true},
-		{"moved", 0x333, false, "\x00MacBookPro9,2\x00MacBookPro9,2\x00", true, false},
-		{"a shape twice", 0, true, "\x00hello\x00MacBookPro9,2\x00MacBookPro10,1\x00", false, false},
-		{"another model", 7, false, "\x00MacBookPro9,1\x00MacBookPro9,23\x00MacBookPro10,1\x00", true, false},
+		{
+			"as authored", 0, false,
+			"\x00MacBookAir7,2\x00MacBookPro9,1\x00MacBookPro9,2\x00MacBookPro10,1\x00MacBookPro11,1\x00iMac13,1\x00iMac13,2\x00iMac13,3\x00",
+			true, true,
+		},
+		{
+			"moved", 0x333, false,
+			"\x00MacBookPro9,2\x00MacBookPro9,2\x00iMac13,2\x00iMac13,2\x00iMac13,1\x00iMac13,1\x00MacBookPro10,1\x00MacBookPro10,1\x00",
+			true, false,
+		},
+		{
+			"a shape twice", 0, true,
+			"\x00hello\x00MacBookPro9,2\x00MacBookPro10,1\x00hello\x00iMac13,2\x00iMac13,3\x00",
+			false, false,
+		},
+		{
+			"another model", 7, false,
+			"\x00MacBookPro9,1\x00MacBookPro9,23\x00MacBookPro10,1\x00",
+			true, false,
+		},
 	}
+
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -174,11 +201,13 @@ func TestCodeRepairs(t *testing.T) {
 				coreRoutine:      codeImage(t, "CoreRoutine", c.shift, c.twice),
 				"/gate":          modelImage(c.list),
 			}, multitouch, endpointSecurity, coreRoutine, "/gate")
+
 			x, err := OpenX86(dir)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer x.Close()
+
 			l := locators(t)
 			ours, err := x.Trackpad(l)
 			if (err == nil) != c.wantOK {
@@ -193,17 +222,40 @@ func TestCodeRepairs(t *testing.T) {
 			if _, err = x.CoreRoutine(l); (err == nil) != c.wantOK {
 				t.Errorf("core routine: err=%v wantOK=%v", err, c.wantOK)
 			}
-			_, err = x.ModelGates(gates, Target{Model: "MacBookPro9,2", Data: []byte(target)})
-			if (err == nil) != c.wantGates {
-				t.Errorf("model gates: err=%v wantOK=%v", err, c.wantGates)
+
+			for _, target := range targets {
+				data := []byte(`{"model_gates":{"renamed":"` + target.renamed + `"}}`)
+				p, err := x.ModelGates(gates, Target{
+					Model: target.model,
+					Data:  data,
+				})
+				if (err == nil) != c.wantGates {
+					t.Errorf("model gates for %s: err=%v wantOK=%v", target.model, err, c.wantGates)
+				}
+				if c.wantGates && err == nil {
+					edits := p.Edits(Stem)
+					if len(edits) != 1 ||
+						!bytes.Equal(edits[0].Before, []byte(target.model)) ||
+						!bytes.Equal(edits[0].After, []byte(target.renamed)) {
+						t.Errorf("model gates for %s: got edits %#v; want one %q -> %q",
+							target.model, edits, target.model, target.renamed)
+					}
+				}
 			}
 		})
 	}
-	// a target without model gates gets no edit and reads no cache
-	if p, err := (&X86{}).ModelGates(gates, Target{Model: "MacBookPro9,2", Data: []byte(`{}`)}); err != nil || len(p.Names()) != 0 {
+
+	// A target without model gates shall get no edit and read no cache.
+	if p, err := (&X86{}).ModelGates(gates, Target{
+		Model: "MacBookPro9,2",
+		Data:  []byte(`{}`),
+	}); err != nil || len(p.Names()) != 0 {
 		t.Fatal(p, err)
 	}
-	if _, err := (&X86{}).ModelGates(gates, Target{Data: []byte(target)}); err == nil {
+
+	if _, err := (&X86{}).ModelGates(gates, Target{
+		Data: []byte(`{"model_gates":{"renamed":"NacBookPro9,2"}}`),
+	}); err == nil {
 		t.Fatal("model gates without a model were planned")
 	}
 }
