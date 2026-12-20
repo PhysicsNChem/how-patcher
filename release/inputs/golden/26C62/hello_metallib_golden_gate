@@ -1,0 +1,6 @@
+# Golden Gate hello shaders rewritten for the HD 4000 compiler by src/cache/metallib from 26B131 (SOURCES checked at install).
+# hash: without build.json README.txt  # build records and intermediates: a remake of the same payload matches
+# Remade 2026-11-27 by src/build metallib-hello at aa416413: every payload file byte for byte. The source that made it is 4f849585, not the 1071611f its build.json names; tools: the metal_llvm row's llvm-as cf28ddfd, llvm-dis 93fa1f36, opt 98306759 (this artifact's build.json hashes arch wrapper scripts instead).
+# Remade again 2026-11-27 by src/build metallib-hello at 731fe472, now a function target (needs default to the rows):
+# every payload file byte for byte.
+df65c1dde9534220874d55c39af2cace4c3ff0cc401181c5033eb35bb16147d8 store/artifacts/hello-metallib-llvm15-20261122

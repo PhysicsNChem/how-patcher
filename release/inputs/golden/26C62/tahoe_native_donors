@@ -1,0 +1,10 @@
+# Derived for Golden Gate 26B131 with Tahoe 25G342; see the artifact build.json. src/host-tools/tahoe-donors r13 `native` (cache-dylib r3) over the
+# same donor-inputs output as minimal-native-25G342-26B131 (recipe-cache-images-awdl.json = its recipe.json plus intel-donors'
+# os_cache/cache_images and the awdl_d2d.bundle system root) with --cache = row tahoe_os_cache_x86_64h: the previous row's
+# entries (minimal-native-25G342-26B131-corewifi-r3, every file byte for byte) plus Tahoe's DeviceToDeviceManager AWDL plugin
+# (x86_64 + arm64e): 27.x ships it arm64e only, so the native mDNSResponder never loaded it and AirDrop discovery over AWDL
+# never started (diag#0044). Tahoe's CoreWiFi is cut from the x86_64h OS cache at its own path (cache-images.json).
+# r14: src/host-tools/tahoe-donors r14 (no extraction times, sources by input); payload identical to the previous row (CoreWiFi 7d8694dd, cut by the pinned cache-dylib r3).
+# r15: src/host-tools/tahoe-donors r15 (manifest without times or local paths; cache-images.json names the cache by role); payload identical to the previous row; a fresh store made on another Mac gives the same hash.
+# hash: without build.json  # build records and intermediates: a remake of the same payload matches
+b29646a7bd3ece9ae72213911848a7012f5eae72fa7e05b1c3454c74619b547b store/artifacts/minimal-native-25G342-26B131-corewifi-awdl-r15

@@ -1,0 +1,12 @@
+# Derived for Golden Gate 26B131 with Tahoe 25G342; see the artifact build.json.
+# r44: profile of kernel-repairs-26B131-r44 (same inputs as r42); differs from r42 only in payload_files (the rebuilt
+# IntelCommpage executable and the repairs' build.json); abi_bindings and patch sites identical.
+# hash: release-files  (lock.py scope(): the published files plus the made-on-Mac ones, release-classes.json)
+# 20261127: src/build kernel-repair-binding at 73ddd009 (same inputs as r44: rows kernel_repair_efi, darwin27_boot_kc,
+# intel_commpage_abi). profile.json differs from r44 only in its producer: repair_binding.py moved to src/kernel/fixes
+# (095ab868), so r44 named another source and its bind refused every BootKC; the producer is now named by content
+# only (464ecc6f), so a remake from any checkout matches. metadata-review.json is the r44 bytes.
+# 20261201: src/build kernel-repair-binding at f557e537 for kernel_repair_efi r45: payload_files name the kext's
+# new Info.plist, signature and Contents/Resources/APPLE_LICENSE (APSL notice) and r45's build.json; the rest is
+# unchanged (abi_bindings, patch sites).
+dbee7b9bc8a3a9433754d7a43ad74b375b6850ab6cdb5c23589cd4566c391604 store/artifacts/kernel-repair-binding-20261201-796203b853e0/binding

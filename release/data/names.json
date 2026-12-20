@@ -2,10 +2,11 @@
  "about": "Names people read for what the code calls by identifier: Apple's model names (Apple menu > About This Mac) and the macOS version of a build. Only what hao shows; an identifier not listed is shown as it is.",
  "models": {
   "MacBookPro9,2": "MacBook Pro (13-inch, Mid 2012)",
-  "MacBookPro9,1": "MacBook Pro (15-inch, Mid 2012)"
+  "MacBookPro10,1": "MacBook Pro (15-inch, Mid 2012)",
+  "iMac13,1": "iMac (21.5 inch, Late 2012)",
+  "iMac13,2": "iMac (27 inch, Late 2012)"
  },
  "macos": {
-  "26B131": "27.2.1",
-  "25G342": "26.7.3"
+  "25G349": "26.7.4"
  }
 }

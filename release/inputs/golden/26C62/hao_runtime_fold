@@ -1,0 +1,7 @@
+# hao runtime payload for the shared-cache fold-in images (family B 31C0215A), from hao-runtime 497f126 (clean), the
+# runtime of rows hao_runtime and hao_runtime_fold_catalog: libhao 1205E53A, 963 embedded, 965 of 969 AOT caches,
+# the same interface units (5f2a6723) and AOT list as the cabc1d5 payload it replaces (2026-11-18, manifest 8e45ee9e).
+# Its hao-install.py has the separate steps, so the recipe's target step is hao-runtime's embed_step.py.
+# hash: without root/usr/lib/hao/aot  # made on the user's Mac after the first boot (made_on_mac_files)
+# check: payload os_build=26B131 layout_version=1 manifest_sha256=329b10951aee622b55b47d78a6c0070ccaffcf6554280121820e9ddc1998c935
+ecb04933b4d3948ab16167dd6b1d6841f0d76ad2c932fcf9d6ef0ccee30cb928 store/artifacts/hao-runtime-26B131-20261127-497f126-fold/payload

@@ -1,0 +1,4 @@
+# fontd registries of 26B131 (Setup's, and an account-neutral user seed) made by src/cache/seeds/seeds from the 4d1c48c laptop harvest harvest-26B131-4d1c48c-20261111-1627.tar.
+# src/cache/seeds r3 remake of font-registry-26B131-20261111-25f4e41dc24a: setup.tar and user/fontregistry.user byte for byte; build.json names the reset folder as ~/Library/Fonts.
+# Remade 2026-11-27 by src/build seeds at 2aa97c4d (pinned python3.14, SQLite 3.53.4): every payload file byte for byte (build.json and SHA256SUMS name the run).
+5bf6a3d356f875a7b4ed338510c0aa872c22c8afaceea6bf8980dfac7941688d store/artifacts/font-registry-26B131-20261115-e09b952363a1

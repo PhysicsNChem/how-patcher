@@ -56,7 +56,8 @@ func (p *netbootPage) live() *engine.Link {
 func (p *netbootPage) offers(m *UI) []*engine.Image {
 	out := []*engine.Image{nil}
 	for i := range m.images.all {
-		if im := &m.images.all[i]; im.Present && (im.Model == "" || im.Model == netbootMac) {
+		if im := &m.images.all[i]; im.Present &&
+			(im.Model == "" || netbootEligible(im.Model)) {
 			out = append(out, im)
 		}
 	}
@@ -64,7 +65,24 @@ func (p *netbootPage) offers(m *UI) []*engine.Image {
 }
 
 // netbootMac is the only Mac NetBoot has been made for.
-const netbootMac = "MacBookPro9,2"
+// netbootEligible reports whether an Intel Mac can be a NetBoot target.
+// T2 Macs and the 2019 iMac are excluded.
+func netbootEligible(model string) bool {
+	switch model {
+	case
+		"iMac19,1", "iMac19,2", // 2019 iMac
+		"iMacPro1,1", // T2
+		"MacBookAir8,1", "MacBookAir8,2", "MacBookAir9,1",
+		"MacBookPro15,1", "MacBookPro15,2", "MacBookPro15,3", "MacBookPro15,4",
+		"MacBookPro16,1", "MacBookPro16,2", "MacBookPro16,3", "MacBookPro16,4",
+		"Macmini8,1",
+		"MacPro7,1",
+		"iMac20,1", "iMac20,2":
+		return false
+	default:
+		return true
+	}
+}
 
 const filesRow = "files"
 
@@ -99,7 +117,9 @@ func (p *netbootPage) offer(m *UI) *engine.Image {
 	return nil
 }
 
-func (p *netbootPage) ready() bool { return p.live() != nil && !p.loading }
+func (p *netbootPage) ready(m *UI) bool {
+	return p.live() != nil && !p.loading && !m.images.loading
+}
 
 func (p *netbootPage) key(m *UI, k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
@@ -112,16 +132,16 @@ func (p *netbootPage) key(m *UI, k tea.KeyPressMsg) tea.Cmd {
 		p.rows.move(1)
 		p.moved = true
 	case "enter":
-		if c := p.live(); c != nil && !p.loading {
+		if c := p.live(); c != nil && !p.loading && !m.images.loading {
 			return m.begin(m.o.NetBoot.Serve(*c, p.offer(m)), pageNetBoot)
 		}
 	}
 	return nil
 }
 
-func (p *netbootPage) keys(*UI) []key.Binding {
+func (p *netbootPage) keys(m *UI) []key.Binding {
 	out := []key.Binding{dialog.Key("↑↓", "move", "up", "down")}
-	if p.ready() {
+	if p.ready(m) {
 		out = append(out, dialog.Key("enter", "start NetBoot"))
 	}
 	return append(out, dialog.Key("r", "look for the cable again"))
@@ -148,21 +168,24 @@ func (p *netbootPage) tiles(m *UI) []tile {
 	if im := p.offer(m); im != nil {
 		what, note = im.Name, engine.HumanSize(im.Bytes)
 	}
-	return []tile{cable, {"Installs", what, note, ""}, {"For", netbootMac, "not tested on hardware yet", on.Mark(engine.Warn)}}
+	return []tile{
+		cable,
+		{"Installs", what, note, ""},
+		{"For", "All Intel Macs excluding the 2019 iMac and Macs with the T2 Security Chip" +
+			"", "T2 Macs and the 2019 iMac excluded", on.Mark(engine.Warn)},
+	}
 }
 
 // how is how NetBoot goes, W wide: what is under the list in its panel. MORE adds the one Mac it is made for and the
 // wired ports of this Mac.
 func (p *netbootPage) how(m *UI, on *look, w int, more bool) []string {
 	lines := append([]string{on.s.Muted.Render("How it goes")}, steps(on, []string{"Connect the two Macs with an Ethernet cable", "Press enter here and give your password",
-		"Restart the target Mac and hold N until a globe appears", "Compare the six digits on both Macs", "Choose the disk on the MacBook Pro"}, min(w, prose))...)
+		"Restart the target Mac and hold N until a globe appears", "Compare the six digits on both Macs", "Choose the disk on the target Mac"}, min(w, prose))...)
 	if !more {
 		return lines
 	}
-	only := "NetBoot is made for " + netbootMac + " only"
-	if m.o.For != "" && m.o.For != netbootMac {
-		only += ", not " + m.o.For
-	}
+	only := "NetBoot supports all Intel Macs except the 2019 iMac and Macs with the T2 Security Chip"
+
 	lines = append(append(lines, ""), words(only+".", w, on.s.Base)...)
 	if len(p.cables) == 0 {
 		return lines
@@ -183,10 +206,11 @@ func (p *netbootPage) how(m *UI, on *look, w int, more bool) []string {
 
 // mac is the Mac whose image the stack draws: the chosen image's, or the one NetBoot is made for.
 func (p *netbootPage) mac(m *UI) engine.Choice {
-	model := netbootMac
+	model := m.o.For
 	if im := p.offer(m); im != nil && im.Model != "" {
 		model = im.Model
 	}
+
 	for _, c := range m.make.macs {
 		if c.Model == model && c.Kind != "other" {
 			return c
@@ -201,7 +225,7 @@ func (p *netbootPage) draw(m *UI, h int) ([]string, []hit) {
 	s, l, on := m.look.s, m.lay, surface(&m.look)
 	facts := factsBand(s, l, p.tiles(m))
 	nx := next{}
-	if p.ready() {
+	if p.ready(m) {
 		nx = next{does: "start NetBoot", then: "then the target Mac starts while you hold N"}
 	}
 	bare := 4 + len(p.rows.rows)

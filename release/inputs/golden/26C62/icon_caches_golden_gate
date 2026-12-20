@@ -1,0 +1,3 @@
+# IconServices store and indexes of 26B131 made by src/cache/seeds/seeds from the 4d1c48c laptop harvest harvest-26B131-4d1c48c-20261111-1627.tar; build.json names the harvest.
+# Remade 2026-11-27 by src/build seeds at 2aa97c4d (pinned python3.14, SQLite 3.53.4): every payload file byte for byte (build.json and SHA256SUMS name the run).
+788ba7d62bf960b41ea5ca8979cf5d9ecfcfbb33d222be8e9aef4e742f41d2d0 store/artifacts/icon-caches-26B131-20261111-de36690716f3

@@ -1,0 +1,5 @@
+# 27.2.1 (26B131) BaseSystem: the restore IPSW's 022-22150-178.dmg.aea (the BaseSystem every BuildManifest identity
+# names) decrypted with its key from `ipsw fw aea -k` (pipeline/unpack/ipsw-stream --roles basesystem, made on the
+# user's Mac by pipeline/make-on-mac); UDRO, one APFS volume "macOS Base System", arm64e only. Source tree of the
+# Golden Gate Recovery experiments (tools/gg-recovery).
+8afd4a285b7379c7ad0680df8a211f438a7569ddf6e504356d93afdec9244de1 store/inputs/basesystem-26B131/022-22150-178.dmg

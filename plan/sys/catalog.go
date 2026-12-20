@@ -13,8 +13,9 @@ import (
 // release carries). The composer turns it into a choice of packs; the choice is written as a hao detect profile,
 // the file hao create-installer --profile and build-image --profile read.
 type Catalog struct {
-	Packs []*PackInfo
-	ByID  map[string]*PackInfo
+	Packs    []*PackInfo
+	ByID     map[string]*PackInfo
+	Checkout bool
 }
 
 // PackInfo is one pack.
@@ -70,7 +71,10 @@ func (p *PackInfo) Origins() (o [5]int) {
 // LoadCatalog reads the packs and recipes under TOP and marks what release R carries. Without a hao tree it is the
 // release's own pack list.
 func LoadCatalog(top string, r *Release) *Catalog {
-	c := &Catalog{ByID: map[string]*PackInfo{}}
+	c := &Catalog{
+		ByID:     map[string]*PackInfo{},
+		Checkout: r != nil && r.Channel == "checkout",
+	}
 	files, _ := filepath.Glob(filepath.Join(top, "patches", "packs", "*.json"))
 	if len(files) == 0 {
 		files, _ = filepath.Glob(filepath.Join(top, "packs", "*.json"))
@@ -485,7 +489,7 @@ func (c *Catalog) Support(m Model) []Check {
 	mac := Mac{Model: m.ID, BoardID: m.BoardID, Patchsets: m.Patchsets}
 	var chosen []string
 	for _, p := range c.Packs {
-		if p.Detected(mac) && p.Available() {
+		if p.Detected(mac) && (c.Checkout || p.Available()) {
 			chosen = append(chosen, p.Name)
 		}
 	}

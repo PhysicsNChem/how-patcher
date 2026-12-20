@@ -1,0 +1,5 @@
+# hao runtime payload for the unfolded 26B131 x86_64 cache (A family, 262FA161), from hao-runtime c5d05100 (the v0.0.1
+# stock payload): libhao 5ea64c98, libhao_identity 7557ac79.
+# hash: without root/usr/lib/hao/aot root/usr/lib/hao/definitions  # made on the user's Mac after the first boot (made_on_mac_files)  # definitions: empty here, made by the installer; the public archive has no empty folders
+# check: payload os_build=26B131 layout_version=1 manifest_sha256=57f2ffbe3952f0fa1af0292373d7904bbe4e1c6f2ecc602cf98d02931df2b1e8
+2c44ef8d6ed9ae6be2eb9a432bdabfd991a81947fc08e31cfa5a995773280ed5 store/artifacts/hao-runtime-26B131-20261208-c5d0510-stock/payload

@@ -1,0 +1,12 @@
+# Live Text runtime for /usr/lib/hao-live-text + libhelloblur loading it: framework/ of src/metal/live-text build (ec5fe76b) for 26B131 (MPSNDArray ae6566b2..., libhelloblur 9c273f39...; build.json names every file's hash).
+# ec5fe76b: libLiveTextPolicy clears deny-delete ACEs in e5rt's cache before compiling (diag#0017). Against f479d6c7 only
+# runtime/libLiveTextPolicy.dylib and the build records differ; same inputs and libhelloblur, Xcode 27.2.
+# 20261122 (ac8cc312): the same build with the release's pinned LLVM 15.0.7 Metal tools (HAO_METAL_LLVM) instead of
+# Xcode's: only runtime/MPSNDArray.metallib (0e14a2d0..., was 84675c2c...) and the build records differ; every dylib and
+# the detector are the ec5fe76b bytes. A user's Mac makes this library with the same pinned tools.
+# hash: release-files  (lock.py scope(): the published files plus the made-on-Mac ones, release-classes.json)
+# 20261127 (0360c10e): built from src/metal/live-text after the move; every installed library, metallib and the
+# detector are the ac8cc312 bytes; only the build records (unit name, source paths) differ.
+# Remade 2026-11-27 by src/build live-text at 73ddd009 (rows live_text_inputs, libhelloblur, metal_llvm): every file of
+# compiler-service/ and framework/ byte for byte.
+ad6b038ff179974febeb038e4f1fd9cd81b75ea8b617b26d76618792d3442f8d store/artifacts/live-text-26B131-20261127-0360c10e/framework

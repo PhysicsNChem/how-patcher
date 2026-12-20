@@ -1,0 +1,5 @@
+# Apple's inputs of src/build live-text (rows live_text_framework, metal_compiler_compat): MPSNDArray's default.metallib
+# and TextRecognition's text detector from the 27.2.1 System, OCLP's legacy MTLCompilerService bundle files from
+# oclp_hardware; made by src/metal/live-text/live-text inputs (build.json lists every file's sha256).
+# hash: without build.json  # the producer's record (date, source paths): a remake from the same System matches
+73512229847deaa3833d5651678d429608b4c81354719172998206f59adae5c3 store/artifacts/live-text-inputs-26B131-20261111-5aaa286dfe6f

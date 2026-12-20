@@ -1,0 +1,5 @@
+# Runtime c5d05100 (the v0.0.1 payload) for the rebuilt cache E3E1E2C9 (native class records; guest records in the region
+# file): libhao 5ea64c98, the stock payload's bytes; 1,892 of 1,892 interface units for E3E1E2C9.
+# hash: without root/usr/lib/hao/aot root/usr/lib/hao/definitions  # definitions: empty here, made by the installer; the public archive has no empty folders
+# check: payload os_build=26B131 layout_version=1 manifest_sha256=895d53b37f3cbc66ef35bd7093640f2cad0a7d2e1fc95281a3852f91a81b9ffe
+afca0220c2cf1a30d03277d9c9454ba07fd461a31aa951f04c2948b079079de8 store/artifacts/hao-runtime-26B131-20261208-c5d0510-fold-oclp-e3e1e2c9/payload

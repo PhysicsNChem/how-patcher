@@ -1,0 +1,3 @@
+# commpage_abi.hpp IntelCommpage.kext (row kernel_repair_efi) was compiled with; the kernel_repair_binding profile pins it.
+# r42: the load-time address table (__DATA,__ic_table); every r41 line kept with its value.
+9e389c17303fd438746e5e15b5c2853292f704b0c10f3cca3775cc9427f54d15 store/artifacts/commpage-26B131-r42/build/commpage_abi.hpp

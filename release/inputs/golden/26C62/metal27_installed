@@ -1,0 +1,17 @@
+# macOS 27.2.1 (26B131) own x86_64 Metal for every process on the HD 4000: `src/build metal27-installed` (src/metal/adapter
+# make.py installed) from the pinned 26B131 Rosetta cache and OCLP's MetalOld in the row oclp_hardware: root/, the cut's
+# report and check, and the driver's build.json.
+# 20261130: the shim is /usr/lib/libHaoMetalShim.dylib (absolute: the shared-cache fold takes it in), Metal27
+# re-exports it by that path, the shim weakly loads the Live Text runtime, and the stand-ins bind 3802's dlsym
+# import to metal-compiler-compat's library (one compile path, in process).
+# A release publishes the shim, the stand-ins and the cut's check (release-classes.json include); the user's Mac makes
+# Metal27 and the cut's report from its own 26B131 Rosetta cache (src/metal/adapter/on-mac, Python and codesign).
+# The check keeps check.py's counts and errors; its decoding_artifacts (lines of Apple's disassembly) is a count only.
+# 20261201: the stand-ins bind every LLVM pointer of the 31001 helper and of 32023's libLLVM and libGPUCompilerImpl
+# that coalesced into OCLP's images back to 32023 (WindowServer's first pipeline), and call 27's reply handler on
+# the caller's own stack, after the compiler returned (WindowServer's os_unfair_lock abort); they dump requests
+# when /private/var/db/hao/metal27-dump exists (to /private/var/tmp where the folder is closed, e.g. WindowServer).
+# The stand-ins give 31001 the specialized name of a type-15 request (QuartzCore's shaders; the abort's cause), and
+# drop 27's per-module hash records from a type-14 (function stitching) request (CoreImage; Language Chooser).
+# hash: without build.json  # the build record: a remake of the same outputs matches
+83a18c544be314e428a35c2382400fe14ea14d515152340c77285d0130b8691c store/artifacts/metal27-installed-20261201-0c000aac7677

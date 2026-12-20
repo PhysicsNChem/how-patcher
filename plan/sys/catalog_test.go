@@ -57,3 +57,43 @@ func TestCatalogForTheProvenMac(t *testing.T) {
 		t.Fatalf("without metal-3802 the graphics item is deferred: %v", deferred)
 	}
 }
+
+func TestCheckoutCatalogSupportsMacHardware(t *testing.T) {
+	top, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	c := LoadCatalog(top, &Release{Channel: "checkout"})
+
+	var model Model
+	for _, m := range LoadModels(top) {
+		if m.ID == "MacBookPro9,2" {
+			model = m
+			break
+		}
+	}
+	if model.BoardID == "" {
+		t.Fatal("MacBookPro9,2 missing from model catalog")
+	}
+
+	want := map[string]bool{
+		"Graphics": true,
+		"Wi-Fi":    true,
+		"Audio":    true,
+	}
+
+	for _, check := range c.Support(model) {
+		if _, ok := want[check.Name]; !ok {
+			continue
+		}
+		if check.State != OK {
+			t.Errorf("%s unexpectedly unsupported: %+v", check.Name, check)
+		}
+		delete(want, check.Name)
+	}
+
+	for name := range want {
+		t.Errorf("missing hardware check: %s", name)
+	}
+}

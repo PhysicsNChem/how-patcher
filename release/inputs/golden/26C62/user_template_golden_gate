@@ -1,0 +1,8 @@
+# User Template of 26B131 made by src/build user-template (src/cache/seeds/template r2) from template-harvest-26B131-3b2291a-20261113-105926.cpio:
+# the test account's first login on image 3b2291a (2026-11-13, collect-template.sh, sha256 fe0cb1df...).
+# 336 containers (305 personality flags added, 137 sandbox profiles and 11,392 symlinks removed), 2 group containers,
+# chronod cache with 31 descriptors from 27 extensions (2 PeopleWidget rows removed), 3 Reminders stores.
+# r2 re-pin (was 4e8121b7, user-template-26B131-20261113-96e70e178981): the cpio is now byte-reproducible (entries
+# sorted, inodes counted, owners 0:0, every mtime the harvest's); the same entries, contents, modes and xattrs.
+# hash: without build.json SHA256SUMS  # the producer's record (commit) and its sums: a remake from the same harvest matches
+7db2a7628b4fc7360bdce76b8f4e56ee5e0d5a6591ba577e9bdeeec9a86b0667 store/artifacts/user-template-20261127-45710db53aee/payload
