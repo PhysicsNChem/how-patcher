@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
@@ -167,24 +166,39 @@ func (t *tools) Cables(ctx context.Context) ([]engine.Link, error) {
 	return engine.Ethernet(ctx, t.hao.Host), context.Cause(ctx)
 }
 
-func (t *tools) FilesCommand(model string) (*exec.Cmd, error) {
+// all of ServeFiles and serveFiles was vibe-slopped
+// ServeFiles offers the installation files over the cable (disk/netboot, files-only): a target Mac that started its
+// Recovery from a USB stick or SSD finds this Mac by the search and fetches hao and the release's files from /files/.
+// There is no firmware boot and no handshake; the erase is confirmed on the target. It runs until the person stops it.
+func (t *tools) ServeFiles(_ engine.Link, _ string) tui.Task {
+	const name = "The installation files"
+	plan := work.Plan{Title: "Serving the installation files", Layers: []work.Layer{{ID: "one", Name: name, Source: work.Hao}},
+		Steps: []work.Step{{ID: "one", Layer: "one", Name: name, Doing: "waiting for the target Mac", Weight: 1}}}
+	return tui.Task{Plan: plan, Leaves: func(*jobs.Board) string { return "Nothing was changed." },
+		Done: tui.Result{Title: "The target Mac has the installation files",
+			Next: []string{"The target Mac builds macOS Golden Gate from them and restarts by itself."}},
+		Work: func(r *jobs.Run) error {
+			return r.Step("one", func(ctx context.Context, _ *work.Report) error { return t.serveFiles(ctx, r) })
+		}}
+}
+
+// serveFiles runs the files-only server on the installation files' folder until ctx ends. That folder is the one
+// beside hao's own folder, and its release.json is what the target checks the files against.
+func (t *tools) serveFiles(ctx context.Context, r *jobs.Run) error {
 	if t.checkout != "" {
-		return nil, errors.New(
-			"files-only NetBoot requires a packaged release; this checkout has no create-installer command",
-		)
+		return &work.Stop{What: "The installation files cannot be served from this checkout", Why: "files-only NetBoot needs a packaged release",
+			Left: "nothing was changed", Do: []string{"start hao from a packaged release"}}
 	}
-
-	hao := filepath.Join(filepath.Dir(t.hao.Top), "hao")
-	if !isFile(hao) {
-		return nil, fmt.Errorf("release launcher not found: %s", hao)
+	kit := filepath.Dir(t.hao.Top)
+	if !isFile(filepath.Join(kit, "release.json")) {
+		return &work.Stop{What: "The installation files are not in " + engine.Tilde(kit), Why: "its release.json is missing",
+			Left: "nothing was changed", Do: []string{"put the installation files beside hao and start NetBoot again"}}
 	}
-
-	return exec.Command(
-		hao,
-		"create-installer",
-		"--netboot",
-		"--model", model,
-	), nil
+	srv := &netboot.Server{Files: kit, FindPort: 4012, Log: func(line string) { r.Log(work.Info, line) }}
+	if err := srv.Run(ctx); err != nil {
+		return &work.Stop{What: "NetBoot could not offer the installation files", Why: err.Error(), Left: "nothing was changed", Err: err}
+	}
+	return context.Cause(ctx)
 }
 
 // Serve offers IMAGE over the cable from this app (work/netboot): the target Mac's installer finds it, both Macs show six
@@ -266,7 +280,7 @@ func newest(ctx context.Context, url string) (string, error) {
 	if err != nil {
 		return "", errors.New("the server did not answer")
 	}
-	a.Body.Close()
+	_ = a.Body.Close()
 	to, err := a.Location()
 	if err != nil || path.Base(path.Dir(to.Path)) != "tag" {
 		return "", fmt.Errorf("there is no release (%s)", a.Status)

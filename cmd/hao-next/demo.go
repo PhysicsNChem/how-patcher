@@ -215,6 +215,10 @@ func (d demo) Cables(ctx context.Context) ([]engine.Link, error) {
 	return engine.Ethernet(ctx, d.mac), nil
 }
 
+func (d demo) ServeFiles(cable engine.Link, _ string) tui.Task {
+	return d.Serve(cable, nil)
+}
+
 func (d demo) Serve(cable engine.Link, image *engine.Image) tui.Task {
 	what, size := "The installation files", int64(28_700_000_000)
 	if image != nil {

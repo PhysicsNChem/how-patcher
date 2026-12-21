@@ -4,7 +4,6 @@ package tui
 
 import (
 	"context"
-	"os/exec"
 	"time"
 
 	"github.com/lythka/hao/core/work"
@@ -97,9 +96,6 @@ type NetBoot interface {
 	Cables(ctx context.Context) ([]engine.Link, error)
 	Serve(cable engine.Link, image *engine.Image) Task
 	ServeFiles(cable engine.Link, model string) Task
-}
-type NetBootFiles interface {
-	FilesCommand(model string) *exec.Cmd
 }
 
 // Tools are the Configure and Update panes' side.

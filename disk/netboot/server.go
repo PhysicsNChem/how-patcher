@@ -64,6 +64,8 @@ type Server struct {
 	FindPort int      // 4012; 0: any (tests)
 	Name     string   // what the search's answer calls this Mac; "" is its host name
 	Once     bool
+	Files    string
+	Allow    func(client string) bool
 	// Confirm asks this Mac's user whether the target shows the request's code; one request at a time, oldest first.
 	// An error other than the context's end refuses the request.
 	Confirm func(ctx context.Context, r Request) (bool, error)
@@ -115,8 +117,13 @@ func (s *Server) logf(format string, args ...any) {
 // Run serves HTTP and the search until CTX ends (nil) or, with Once, until one verified install. It refuses to start
 // on a folder that holds no bundle or a name that is not a bundle's.
 func (s *Server) Run(ctx context.Context) error {
-	if len(s.Bundles) == 0 {
+	if len(s.Bundles) == 0 && s.Files == "" {
 		return errors.New("no image to offer")
+	}
+	if s.Files != "" {
+		if st, err := os.Stat(s.Files); err != nil || !st.IsDir() {
+			return fmt.Errorf("the installation files folder %s is not a folder", s.Files)
+		}
 	}
 	for _, b := range s.Bundles {
 		if !bundleID.MatchString(filepath.Base(b)) {
@@ -362,6 +369,11 @@ func form(r *http.Request) (map[string]string, bool) {
 // route is the HTTP side: /v1/ only, everything else 404 (README.md, "Messages").
 func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/v1/"), "/")
+
+	if strings.HasPrefix(r.URL.Path, "/files/") {
+		s.files(w, r, clientOf(r))
+		return
+	}
 	if !strings.HasPrefix(r.URL.Path, "/v1/") {
 		reply(w, http.StatusNotFound, nil)
 		return
@@ -578,7 +590,7 @@ func (s *Server) answerSearch(ctx context.Context, pc net.PacketConn) {
 			continue
 		}
 		model := f[1]
-		fits := false
+		fits := s.Files != "" // files-only: the installation files fit every model
 		for _, b := range s.bundles() {
 			if b.kv["model"] == "" || b.kv["model"] == model {
 				fits = true

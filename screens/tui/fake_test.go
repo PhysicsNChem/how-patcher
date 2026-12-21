@@ -217,11 +217,12 @@ type fakeTools struct{ *fake }
 func (fakeTools) Release() []engine.Row {
 	return []engine.Row{{Label: "Release", Value: "v0.0.1"}, {Label: "macOS", Value: "macOS 27.2.1 (26B131)"}}
 }
-func (fakeTools) About() string    { return "## Proven on\n\n- MacBook Pro\n" }
-func (fakeTools) Licences() string { return strings.Repeat("A licence.\n", 200) }
-func (t fakeTools) Verify() Task   { return t.small("Verifying the release") }
-func (t fakeTools) Report() Task   { return t.small("Making a report") }
-func (fakeTools) Signed() bool     { return true }
+func (fakeTools) About() string                         { return "## Proven on\n\n- MacBook Pro\n" }
+func (fakeTools) Licences() string                      { return strings.Repeat("A licence.\n", 200) }
+func (f *fake) ServeFiles(l engine.Link, _ string) Task { return f.Serve(l, nil) }
+func (t fakeTools) Verify() Task                        { return t.small("Verifying the release") }
+func (t fakeTools) Report() Task                        { return t.small("Making a report") }
+func (fakeTools) Signed() bool                          { return true }
 func (t fakeTools) Newer(ctx context.Context) (Newer, error) {
 	if t.asked2 != nil {
 		select {
