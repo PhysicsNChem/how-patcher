@@ -6,6 +6,7 @@
 package netboot
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -370,9 +371,26 @@ func form(r *http.Request) (map[string]string, bool) {
 func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/v1/"), "/")
 
-	if strings.HasPrefix(r.URL.Path, "/files/") {
-		s.files(w, r, clientOf(r))
-		return
+	if s.Files != "" {
+		switch r.URL.Path {
+		case "/size":
+			if r.Method != http.MethodGet {
+				w.Header().Set("Allow", http.MethodGet)
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			s.serveFilesSize(w)
+			return
+
+		case "/hao.tar":
+			if r.Method != http.MethodGet {
+				w.Header().Set("Allow", http.MethodGet)
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			s.serveKitTar(w)
+			return
+		}
 	}
 	if !strings.HasPrefix(r.URL.Path, "/v1/") {
 		reply(w, http.StatusNotFound, nil)
@@ -546,6 +564,99 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, path string) 
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	http.ServeContent(&counter{ResponseWriter: w, n: &s.sent}, r, "", time.Time{}, f)
+}
+
+func (s *Server) serveFilesSize(w http.ResponseWriter) {
+	root := filepath.Clean(s.Files)
+	var total int64
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		total += info.Size()
+		return nil
+	})
+	if err != nil {
+		http.Error(w, "failed to read files folder", http.StatusInternalServerError)
+		return
+	}
+	out := strconv.FormatInt(total, 10) + "\n"
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Length", strconv.Itoa(len(out)))
+	_, _ = io.WriteString(w, out)
+}
+
+func (s *Server) serveKitTar(w http.ResponseWriter) {
+	root := filepath.Clean(s.Files)
+	w.Header().Set("Content-Type", "application/x-tar")
+
+	tw := tar.NewWriter(w)
+	defer tw.Close()
+
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		if rel == "." {
+			return nil
+		}
+		// Normalize tar paths to forward slashes and keep root folder out of entries.
+		name := filepath.ToSlash(rel)
+
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+
+		var link string
+		if info.Mode()&os.ModeSymlink != 0 {
+			link, err = os.Readlink(path)
+			if err != nil {
+				return err
+			}
+		}
+
+		hdr, err := tar.FileInfoHeader(info, link)
+		if err != nil {
+			return err
+		}
+		hdr.Name = name
+		if info.IsDir() && !strings.HasSuffix(hdr.Name, "/") {
+			hdr.Name += "/"
+		}
+
+		if err := tw.WriteHeader(hdr); err != nil {
+			return err
+		}
+
+		if info.Mode().IsRegular() {
+			f, err := os.Open(path)
+			if err != nil {
+				return err
+			}
+			_, copyErr := io.Copy(tw, f)
+			closeErr := f.Close()
+			if copyErr != nil {
+				return copyErr
+			}
+			if closeErr != nil {
+				return closeErr
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		// Headers may already be flushed once tar bytes start streaming; log if available.
+		s.logf("hao.tar stream error for %s: %v", root, err)
+	}
 }
 
 // counter counts the body bytes written to a confirmed target.

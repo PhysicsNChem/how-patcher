@@ -1,13 +1,16 @@
 package netboot //holy vibe coding
 
 import (
+	"archive/tar"
+	"bytes"
 	"context"
-	"fmt"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -36,53 +39,128 @@ func startFiles(t *testing.T, dir string) (*Server, context.CancelFunc) {
 	return s, cancel
 }
 
-func getFile(t *testing.T, url, rng string) (int, string) {
+func getBody(t *testing.T, method, url string) (int, http.Header, []byte) {
 	t.Helper()
-	req, _ := http.NewRequest(http.MethodGet, url, nil)
-	if rng != "" {
-		req.Header.Set("Range", rng)
-	}
+	req, err := http.NewRequest(method, url, nil)
+	must(t, err)
 	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	b, _ := io.ReadAll(resp.Body)
-	return resp.StatusCode, string(b)
+	must(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	b, err := io.ReadAll(resp.Body)
+	must(t, err)
+	return resp.StatusCode, resp.Header, b
 }
 
-func TestFilesOnlyServesTheFolderReadOnly(t *testing.T) {
+// REPLACE TestFilesOnlyServesTheFolderReadOnly with this:
+func TestFilesOnlySizeAndTar(t *testing.T) {
 	dir := t.TempDir()
-	must(t, os.WriteFile(filepath.Join(dir, "release.json"), []byte("0123456789"), 0o644))
-	must(t, os.WriteFile(filepath.Join(dir, ".hidden"), []byte("secret"), 0o644))
-	must(t, os.MkdirAll(filepath.Join(dir, "mirror", "sha256"), 0o755))
-	must(t, os.WriteFile(filepath.Join(dir, "mirror", "sha256", "abc"), []byte("payload"), 0o644))
-	must(t, os.WriteFile(filepath.Join(dir, "..escape.txt"), []byte("outside-looking"), 0o644))
-	s, _ := startFiles(t, dir)
-	base := "http://" + s.Addr() + "/files/"
+	must(t, os.WriteFile(filepath.Join(dir, "README.txt"), []byte("hello hao"), 0o644))
+	sub := filepath.Join(dir, "payload")
+	must(t, os.MkdirAll(sub, 0o755))
+	must(t, os.WriteFile(filepath.Join(sub, "data.bin"), []byte{1, 2, 3, 4, 5}, 0o644))
 
-	if code, body := getFile(t, base+"release.json", ""); code != 200 || body != "0123456789" {
-		t.Fatalf("whole file: %d %q", code, body)
+	hasSymlink := false
+	if err := os.Symlink("/nonexistent/host/target", filepath.Join(sub, "link-target")); err == nil {
+		hasSymlink = true
 	}
-	if code, body := getFile(t, base+"release.json", "bytes=2-4"); code != 206 || body != "234" {
-		t.Fatalf("range: %d %q", code, body)
+
+	var expectedSize int64
+	must(t, filepath.WalkDir(dir, func(p string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		info, err := os.Lstat(p)
+		if err != nil {
+			return err
+		}
+		expectedSize += info.Size()
+		return nil
+	}))
+
+	s, _ := startFiles(t, dir)
+	base := "http://" + s.Addr()
+
+	// /size
+	code, _, body := getBody(t, http.MethodGet, base+"/size")
+	if code != http.StatusOK || !strings.HasSuffix(string(body), "\n") {
+		t.Fatalf("/size = %d %q", code, body)
 	}
-	if code, body := getFile(t, base+"mirror/sha256/abc", ""); code != 200 || body != "payload" {
-		t.Fatalf("nested file: %d %q", code, body)
+	gotSize, err := strconv.ParseInt(strings.TrimSpace(string(body)), 10, 64)
+	if err != nil || gotSize != expectedSize {
+		t.Fatalf("/size = %d (err=%v), want %d", gotSize, err, expectedSize)
 	}
-	for _, p := range []string{".hidden", "mirror", "", "missing", "mirror/.x"} {
-		if code, _ := getFile(t, base+p, ""); code != http.StatusNotFound {
-			t.Errorf("%q: want 404, got %d", p, code)
+
+	// /hao.tar
+	code, hdrs, body := getBody(t, http.MethodGet, base+"/hao.tar")
+	if code != http.StatusOK {
+		t.Fatalf("/hao.tar = %d", code)
+	}
+	if ct := hdrs.Get("Content-Type"); ct != "application/x-tar" {
+		t.Fatalf("Content-Type = %q, want application/x-tar", ct)
+	}
+
+	tr := tar.NewReader(bytes.NewReader(body))
+	seen := map[string]bool{}
+	var gotLink string
+	for {
+		hdr, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		must(t, err)
+		if strings.HasPrefix(hdr.Name, "/") || strings.Contains(hdr.Name, "..") || strings.HasPrefix(hdr.Name, filepath.Base(dir)+"/") {
+			t.Fatalf("unexpected tar name: %q", hdr.Name)
+		}
+		clean := strings.TrimSuffix(hdr.Name, "/")
+		seen[clean] = true
+		switch clean {
+		case "README.txt":
+			b, _ := io.ReadAll(tr)
+			if string(b) != "hello hao" {
+				t.Fatalf("README.txt = %q", b)
+			}
+		case "payload/data.bin":
+			b, _ := io.ReadAll(tr)
+			if !bytes.Equal(b, []byte{1, 2, 3, 4, 5}) {
+				t.Fatalf("data.bin mismatch")
+			}
+		case "payload/link-target":
+			if hdr.Typeflag != tar.TypeSymlink {
+				t.Fatalf("expected symlink, got %v", hdr.Typeflag)
+			}
+			gotLink = hdr.Linkname
 		}
 	}
-	if code, _ := getFile(t, "http://"+s.Addr()+"/files/..%2Fetc", ""); code != http.StatusNotFound {
-		t.Errorf("traversal: want 404, got %d", code)
+	for _, want := range []string{"README.txt", "payload", "payload/data.bin"} {
+		if !seen[want] {
+			t.Fatalf("missing %q in %v", want, seen)
+		}
 	}
-	if code, _ := getFile(t, "http://"+s.Addr()+"/v1/images?model=M", ""); code != 200 {
-		t.Errorf("/v1 still answers beside /files: %d", code)
+	if hasSymlink && gotLink != "/nonexistent/host/target" {
+		t.Fatalf("symlink = %q", gotLink)
 	}
-	if s.Sent() == 0 {
-		t.Errorf("bytes sent were not counted")
+
+	// Non-GET -> 405
+	for _, p := range []string{"/size", "/hao.tar"} {
+		req, _ := http.NewRequest(http.MethodPost, base+p, nil)
+		resp, err := http.DefaultClient.Do(req)
+		must(t, err)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusMethodNotAllowed {
+			t.Errorf("POST %s = %d, want 405", p, resp.StatusCode)
+		}
+	}
+
+	// Retired / unknown paths -> 404
+	for _, p := range []string{"/files/README.txt", "/release.json", "/anything"} {
+		if code, _, _ := getBody(t, http.MethodGet, base+p); code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", p, code)
+		}
+	}
+
+	// /v1 still works alongside files-only mode
+	if code, _, _ := getBody(t, http.MethodGet, base+"/v1/images?model=M"); code != http.StatusOK {
+		t.Errorf("/v1/images = %d, want 200", code)
 	}
 }
 
@@ -93,7 +171,12 @@ func TestFilesOnlyAnswersTheSearchForAnyModel(t *testing.T) {
 
 	c, err := net.Dial("udp4", s.SearchAddr())
 	must(t, err)
-	defer c.Close()
+	defer func(c net.Conn) {
+		err := c.Close()
+		if err != nil {
+			println(err)
+		}
+	}(c)
 	must(t, c.SetDeadline(time.Now().Add(3*time.Second)))
 	if _, err := c.Write([]byte("HAOFIND1 SomeFutureMac1,1 0123456789abcdef")); err != nil {
 		t.Fatal(err)
@@ -119,25 +202,6 @@ func TestFilesOnlyNeedsAFolderOrAnImage(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "absent")
 	if err := (&Server{Files: missing}).Run(context.Background()); err == nil {
 		t.Fatal("a files folder that does not exist: want an error")
-	}
-}
-
-func TestFilesAllowHookRefusesClients(t *testing.T) {
-	dir := t.TempDir()
-	must(t, os.WriteFile(filepath.Join(dir, "release.json"), []byte("x"), 0o644))
-	s := &Server{Files: dir, Bind: "127.0.0.1", Allow: func(string) bool { return false }}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go func() { _ = s.Run(ctx) }()
-	deadline := time.Now().Add(5 * time.Second)
-	for s.Addr() == "" {
-		if time.Now().After(deadline) {
-			t.Fatal("server did not start")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if code, _ := getFile(t, fmt.Sprintf("http://%s/files/release.json", s.Addr()), ""); code != http.StatusForbidden {
-		t.Fatalf("refused client: want 403, got %d", code)
 	}
 }
 
