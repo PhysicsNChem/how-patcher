@@ -4,6 +4,7 @@ package tui
 
 import (
 	"context"
+	"os/exec"
 	"time"
 
 	"github.com/lythka/hao/core/work"
@@ -90,12 +91,15 @@ type Images interface {
 	Delete(im engine.Image) Task
 }
 
-// NetBoot is the NetBoot screen's side. The job asks whether the six digits on the MacBook Pro are the ones it shows
+// NetBoot is the NetBoot screen's side. The job asks whether the six digits on the target Mac are the ones it shows
 // (work.AskYesNo).
 type NetBoot interface {
 	Cables(ctx context.Context) ([]engine.Link, error)
-	// Serve offers IMAGE, or the installation files when it is nil, to the MacBook Pro on CABLE.
 	Serve(cable engine.Link, image *engine.Image) Task
+	ServeFiles(cable engine.Link, model string) Task
+}
+type NetBootFiles interface {
+	FilesCommand(model string) *exec.Cmd
 }
 
 // Tools are the Configure and Update panes' side.

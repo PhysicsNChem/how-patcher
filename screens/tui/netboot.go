@@ -133,7 +133,11 @@ func (p *netbootPage) key(m *UI, k tea.KeyPressMsg) tea.Cmd {
 		p.moved = true
 	case "enter":
 		if c := p.live(); c != nil && !p.loading && !m.images.loading {
-			return m.begin(m.o.NetBoot.Serve(*c, p.offer(m)), pageNetBoot)
+			im := p.offer(m)
+			if im == nil {
+				return m.begin(m.o.NetBoot.ServeFiles(*c, p.mac(m).Model), pageNetBoot)
+			}
+			return m.begin(m.o.NetBoot.Serve(*c, im), pageNetBoot)
 		}
 	}
 	return nil
