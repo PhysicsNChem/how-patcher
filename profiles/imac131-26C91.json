@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "target": "imac132",
-  "golden_build": "26C62",
-  "donor_build": "25G429",
+  "target": "imac131",
+  "golden_build": "26C91",
+  "donor_build": "25G450",
   "oclp": "fd83bda09",
-  "patch_set": "golden-gate-26C62",
+  "patch_set": "golden-gate-26C91",
   "name": "macOS",
   "size_bytes": 85899345920,
   "inputs": {
@@ -16,5 +16,5 @@
     "hardware": "oclp_hardware"
   },
   "workspace_size_bytes": 171798691840,
-  "repo": "store/images/imac132-26C62"
+  "repo": "store/images/imac131-26C91"
 }

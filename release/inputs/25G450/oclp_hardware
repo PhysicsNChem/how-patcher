@@ -1,0 +1,5 @@
+# OCLP hardware overlay for MacBookPro9,2 made by src/host-tools/oclp-hardware.
+# Remade 2026-12-01 from src/host-tools/oclp-hardware (install-tools/apply is a copy of that program, so the
+# frozen 20261122 row, made before 6d4215c0 moved it, could not be made again on a user's Mac); two builds, same bytes.
+# hash: without build.json  # build records and intermediates: a remake of the same payload matches
+8598a8f52f4a1091413fb7bad2ca027b600a1a6bc1b2063d1476c63335376c88 store/artifacts/oclp-hardware-20261201

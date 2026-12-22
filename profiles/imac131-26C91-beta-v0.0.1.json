@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "target": "imac132",
-  "golden_build": "26C62",
-  "donor_build": "25G429",
+  "target": "imac131",
+  "golden_build": "26C91",
+  "donor_build": "25G450",
   "oclp": "fd83bda09",
   "patch_set": "beta-v0.0.1",
   "name": "macOS",
@@ -16,12 +16,12 @@
     "hardware": "oclp_hardware"
   },
   "workspace_size_bytes": 220000000000,
-  "repo": "store/images/imac132-26C62",
-  "cache_rebuild": "release/cache-rebuild/26C62.json",
+  "repo": "store/images/imac131-26C62",
+  "cache_rebuild": "release/cache-rebuild/26C91.json",
   "cache_rebuild_hook": "golden-gate-shared-cache-install",
   "installer": {
     "patch_set": "recovery",
-    "build": "25G429",
+    "build": "25G450",
     "base": "tahoe_basesystem"
   }
 }

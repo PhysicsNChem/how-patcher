@@ -1,0 +1,21 @@
+# Metal argument buffers + ASTC for the HD 4000, made by src/shims/argbuf/argbuf (tools at d9fa28e7) with
+# --icbe = the repaired iCBE of the metal_quad_runtime_golden_gate row. Holds iCBE.dylib (wrapper), iCBE-real.dylib
+# (that iCBE, which the wrapper re-exports) and libargbuf.dylib. Rebuild the wrapper if that iCBE changes.
+# d9cff656: the wrapper's IGIL rewrite also handles `LD_RAW .., C-1` (diag#0016, WebGPU uniforms).
+# 547557ae: libargbuf adapts requests MetalOld refuses (MSAA/depth-stencil targets Private, packed depth/stencil, CPU-written
+# MSAA stencil emulated; diag#0002 Weather precipitation). iCBE.dylib and iCBE-real are those of the d9cff656 folder.
+# d9fa28e7 (fix 26c6afc6): the texture and pipeline factory hooks return their +1 result without retaining it again
+# (textures and pipelines were never freed). Only libargbuf changes; tools at d9fa28e7.
+# fe579412: the wrapper reads no path from the environment (dump/replace switches only in a make --diagnostics build); a full
+# make at fe579412, whose libargbuf is the d9fa28e7 bytes (60ca7435), so only iCBE.dylib changes.
+# 546fe915: libargbuf emulates placement and shared-storage heaps (RealityKit, diag#0019) and reports ASTC formats; a full
+# make at 546fe915 (src/shims/argbuf as d977ced2); iCBE.dylib and iCBE-real are the fe579412 bytes.
+# f60029d7: the wrapper's IGIL rewrite reads constant pointers through the inline constant buffer (C0) when the program
+# has program-scope constants (#26, RealityKit lit materials black); a full make at f60029d7. Only iCBE.dylib changes
+# (f18394a2); libargbuf and iCBE-real are the 546fe915 bytes.
+# 48e49b8e (metal/weather-fix): graphics programs name the argument-buffer samplers in SAMPLER_NUM, also beside a
+# function's own texture (Weather's VFX cloud layers and stars); libargbuf decodes ASTC uploads and reads ASTC back as
+# ASTC blocks (isASTCPixelFormatsSupported YES); release/build/build argbuf --check at 48e49b8e. iCBE.dylib 8482abb1,
+# libargbuf.dylib bd5c98c0; iCBE-real is the f60029d7 folder's (25ea0603).
+# hash: release-files  (lock.py scope(): the published files plus the made-on-Mac ones, release-classes.json)
+3bfc7972c958c5effda7d50c227dc6d809485ea1285d0b150751014fafc3c952 store/artifacts/metal-argbuf-26B131-20261213-48e49b8e

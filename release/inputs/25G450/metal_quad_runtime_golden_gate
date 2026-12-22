@@ -1,0 +1,5 @@
+# Intel Metal runtime bitcode and iCBE repair made by src/cache/metallib/metallib runtime-build.
+# hash: without build.json build  # build records and intermediates: a remake of the same payload matches
+# Remade 2026-11-27 by src/build metal-quad-runtime at 73ddd009 (this row's oclp_hardware, the metal_llvm row's prebuilt
+# assembler): every payload file byte for byte.
+d0f0f4e31f5795b8e069fb63c28b47b56781c47cf2accf1f9b316f862d46c3b3 store/artifacts/metal-ballot-runtime-26A428-20261106-e22a06e77430

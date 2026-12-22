@@ -1,0 +1,5 @@
+# OVMF/OpenCore EFI tree for QEMU (the tree tested on 2026-10-22, no machine identity), the base of build-efi.py
+# base qemu_reference and src/kernel/foundation vm-esp --reference. Made by pipeline/unpack/qemu-reference from rows
+# opencore_release, oclp_source, ocbinarydata_hfsplus and virtualsmc_release (pipeline/make-on-mac).
+# hash: without build.json  # the producer's record: a remake of the same tree matches
+57e3f1c3c1dc590b514abe2fdcda7e57773c5b46dbcc6d03f0f6817e30891c98 store/artifacts/qemu-reference-efi-20261117

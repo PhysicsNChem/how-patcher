@@ -1,0 +1,8 @@
+# Shared-cache fold-in, family B+catalog (golden-gate-shared-cache-catalog): the witness family 31DA2287 (generator r90
+# with the inline witness hook and the indexed normalize, 2026-11-20). Its catalog was captured natively on a
+# MacBookPro9,2 (stock 262FA161) from the merged request graph (static run B, the 25G332 keymap, the 223,195-key metadata
+# library) and verified in an isolated replay with 0 failures: 99,062 metadata records and 25,671 protocol witness
+# tables (18 records whose initialization changes identity were left out). Prebuilt loaders, the regenerated
+# conformance tables and the 26 providers as in the 66k family.
+# hash: without build.json
+bdc9174458d82fe7c0ded47e52a7d3684cf62c1d5a048254213de6951c1ba00b store/artifacts/rebuilt-cache-fold-in-witness-26B131-20261120
