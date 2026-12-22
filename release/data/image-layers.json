@@ -394,6 +394,400 @@
      "parts": ["icp", "hx"]
     }
    ]
+  },
+  {
+  "model": "iMac13,2",
+  "build": "26C91",
+  "measured": "Measured on a MacBookPro9,2 running a v0.0.1 candidate image of macOS Golden Gate (27C91). 41.4 GB is the image as built; each layer is what its files use on the disk, and programs, apps and data are the rest. The build order is the one in hao-patcher's building guide; what the runtime runs is from hao-runtime's compatibility page.",
+  "to_scale": ["41.4 GB, to scale", "Three quarters is Golden Gate itself. The kernel that starts it all is 21 MB. Click a layer for what is in it."],
+  "sources": [
+   {
+    "source": "gg",
+    "name": "Golden Gate",
+    "from": "macOS Golden Gate (27.3.1)",
+    "mb": 31200,
+    "holds": "the system, its apps, the Intel frameworks and the kernel"
+   },
+   {
+    "source": "ta",
+    "name": "Tahoe",
+    "from": "macOS Tahoe 26.7.3",
+    "mb": 4600,
+    "holds": "Intel drivers, other Intel parts and Recovery"
+   },
+   {
+    "source": "oc",
+    "name": "OCLP",
+    "from": "OpenCore Legacy Patcher",
+    "mb": 310,
+    "holds": "graphics, Wi-Fi, audio and OpenCore"
+   },
+   {
+    "source": "ha",
+    "name": "hao",
+    "from": "hao",
+    "mb": 5300,
+    "holds": "the runtime, its translated code, fixes and first-start caches"
+   },
+   {
+    "source": "hw",
+    "from": "your Mac"
+   }
+  ],
+  "layers": [
+   {
+    "layer": "seed",
+    "source": "ha",
+    "name": "Ready for the first start",
+    "short": "First-start caches",
+    "line": "icons, shaders and fonts prepared in advance",
+    "mb": 1200,
+    "about": "Caches a Mac otherwise makes for itself in its first minutes. They are made on a running MacBook Pro and put in the image.",
+    "facts": [["Icons", "1.07 GB"], ["Shaders", "114 MB, for the HD 4000 only"], ["Fonts", "18 MB"]],
+    "more": [
+     {
+      "kind": "note",
+      "text": "A new account gets its share of them before its apps start."
+     }
+    ]
+   },
+   {
+    "layer": "apps",
+    "source": "gg",
+    "name": "macOS Golden Gate's programs and apps",
+    "short": "Programs, apps and data",
+    "line": "ARM-only code from Apple, down to launchd, the first program to start",
+    "mb": 23800,
+    "about": "Golden Gate's own System: its apps, services, resources and ARM libraries. macOS 27 has no Intel version of these programs, so hao adds a small Intel launcher to each and leaves Apple's ARM code in the file.",
+    "facts": [["On disk", "23.8 GB, the rest of the image"], ["With a launcher", "959 programs"]],
+    "parts": [
+     {
+      "source": "ha",
+      "title": "Intel launcher",
+      "note": "added to 959 programs, so each starts as itself",
+      "key": "stub"
+     }
+    ],
+    "more": [
+     {
+      "kind": "rows",
+      "heading": "How a program reaches hao",
+      "rows": [["Launcher in the file", "The kernel starts it under the program's own name, signature and permissions."], ["Routed by the kernel", "HaoExec hands an ARM-only program without a launcher to hao."]]
+     },
+     {
+      "kind": "note",
+      "text": "An app's own Swift types are prepared ahead as well: one record per app build, tied to that exact build and refused when it does not match."
+     }
+    ]
+   },
+   {
+    "layer": "rt",
+    "source": "ha",
+    "name": "hao-runtime",
+    "short": "hao-runtime",
+    "line": "runs ARM64 code on the Intel CPU",
+    "mb": 3900,
+    "about": "Loads the ARM program, runs its code as Intel code and connects it to the Intel frameworks. Nearly all of its size is code translated in advance; the runtime library itself is 5 MB.",
+    "facts": [["On disk", "3.9 GB"], ["The library", "5 MB"], ["Translated ahead", "965 programs"]],
+    "parts": [
+     {
+      "source": "ha",
+      "title": "Translated ahead",
+      "note": "AOT: 965 programs, 3.9 GB",
+      "key": "aot"
+     },
+     {
+      "source": "ha",
+      "title": "Translator",
+      "note": "JIT: the rest, block by block",
+      "key": "jit"
+     },
+     {
+      "source": "ha",
+      "title": "Interpreter",
+      "note": "in C, the reference for every instruction",
+      "key": "int"
+     },
+     {
+      "source": "ha",
+      "title": "Bridge",
+      "note": "calls into Intel code and back",
+      "key": "br"
+     }
+    ],
+    "more": [
+     {
+      "kind": "rows",
+      "heading": "Three ways to run ARM code",
+      "rows": [["Translated ahead (AOT)", "Intel code made before the program is opened. It is tied to that exact program and to the runtime that made it, and checked before use."], ["Translator (JIT)", "Translates a block the first time it runs, then links the blocks together."], ["Interpreter", "Plain C, one instruction at a time. Translated code calls it for an instruction that has no direct translation."]]
+     },
+     {
+      "kind": "tags",
+      "heading": "Instructions it runs",
+      "tags": ["Base A64", "Atomics (LSE)", "Floating point, half to double", "Integer SIMD", "AES, SHA, PMULL", "Pointer authentication (arm64e)"]
+     },
+     {
+      "kind": "tags no",
+      "heading": "Not covered",
+      "tags": ["SVE, SME", "SM3, SM4", "Code an app writes while it runs"]
+     },
+     {
+      "kind": "note",
+      "text": "Every instruction is compared with a real Apple silicon CPU: random sequences, then each register, flag and byte of memory."
+     }
+    ]
+   },
+   {
+    "layer": "fw",
+    "source": "gg",
+    "name": "macOS Golden Gate's Intel frameworks",
+    "short": "Intel frameworks",
+    "line": "Intel code Apple ships in Golden Gate for Rosetta, run directly by the CPU",
+    "mb": 7400,
+    "about": "AppKit, SwiftUI, Foundation and the rest. Golden Gate carries them as Intel code for Rosetta. An Intel Mac can run that code as it is, without translation. hao rebuilds the cache around this Mac's libraries.",
+    "facts": [["On disk", "7.4 GB"], ["Files", "36"]],
+    "parts": [
+     {
+      "source": "ha",
+      "title": "Rebuilt shared cache",
+      "note": "36 files, with the replaced libraries folded in",
+      "key": "cache"
+     }
+    ],
+    "more": [
+     {
+      "kind": "tags",
+      "heading": "Made again for this Mac",
+      "tags": ["Objective-C selector, class and protocol tables", "Swift conformance tables", "Swift prespecialized metadata", "26 replaced libraries folded in"]
+     },
+     {
+      "kind": "tags",
+      "heading": "Swift metadata prepared ahead",
+      "tags": ["Generic types", "Generic classes", "Witness tables", "Metatypes", "Objective-C class wrappers", "Existentials", "Function types", "Tuples"]
+     },
+     {
+      "kind": "note",
+      "text": "Swift looks these up instead of making them again in every program. Apple's own entries are kept."
+     }
+    ]
+   },
+   {
+    "layer": "gfx",
+    "source": "oc",
+    "name": "Graphics, Wi-Fi and audio",
+    "short": "Graphics, Wi-Fi, audio",
+    "line": "OCLP's libraries for hardware macOS no longer supports",
+    "mb": 470,
+    "about": "OpenCore Legacy Patcher's Metal for the Intel HD 4000, its Wi-Fi and its audio. hao adds the Metal features Golden Gate's apps expect and the HD 4000 lacks.",
+    "facts": [["OCLP", "278 MB"], ["hao", "192 MB, with Live Text"]],
+    "parts": [
+     {
+      "source": "ha",
+      "title": "Added by hao",
+      "note": "argument buffers, ASTC textures, repaired shader libraries",
+      "key": "ab"
+     }
+    ],
+    "more": [
+     {
+      "kind": "tags",
+      "heading": "From OCLP",
+      "tags": ["Metal for the HD 4000", "OpenGL", "Broadcom Wi-Fi", "Built-in sound"]
+     },
+     {
+      "kind": "tags",
+      "heading": "Added by hao",
+      "tags": ["Apple's Metal libraries, rewritten for the older compiler", "Argument buffers", "ASTC textures", "Video and photo textures", "Live Text"]
+     }
+    ]
+   },
+   {
+    "layer": "drv",
+    "source": "ta",
+    "name": "Intel drivers",
+    "short": "Intel drivers",
+    "line": "the kernel extensions and system parts macOS 27 dropped",
+    "mb": 3100,
+    "about": "macOS 27 has no Intel drivers, so they come from macOS Tahoe, the last version with them. Three come from OCLP: two for the HD 4000 and one for audio.",
+    "facts": [["Drivers", "2.3 GB"], ["Other Intel system parts", "0.8 GB"], ["From OCLP", "3 of 712"]],
+    "parts": [
+     {
+      "source": "ta",
+      "title": "712 drivers on disk",
+      "note": "about 190 running; 3 are from OCLP",
+      "key": "kext"
+     }
+    ],
+    "more": [
+     {
+      "kind": "tags",
+      "heading": "What they drive",
+      "tags": ["USB", "Disks", "Network", "Power", "Keyboard and trackpad", "FAT and exFAT drives"]
+     }
+    ]
+   },
+   {
+    "layer": "xnu",
+    "source": "gg",
+    "name": "Darwin 27 kernel",
+    "short": "Darwin 27 kernel",
+    "line": "Apple's own Intel kernel for macOS Golden Gate, file unchanged",
+    "mb": 21,
+    "about": "Golden Gate still contains an Intel kernel. hao installs that file unchanged and links Tahoe's drivers around it. Two small kernel parts of hao's close the gaps.",
+    "facts": [["Version", "Darwin 27.2.0, x86_64"], ["On disk", "21 MB"]],
+    "parts": [
+     {
+      "source": "ha",
+      "title": "IntelCommpage",
+      "note": "joins the new kernel to the older drivers",
+      "key": "icp"
+     },
+     {
+      "source": "ha",
+      "title": "HaoExec",
+      "note": "sends ARM-only programs to hao",
+      "key": "hx"
+     }
+    ],
+    "more": [
+     {
+      "kind": "rows",
+      "heading": "Linked for this image",
+      "rows": [["Kernel collections", "Tahoe's own linker joins Tahoe's drivers to the Darwin 27 kernel."], ["Repairs", "Computed for exactly the collection just linked. OpenCore applies them in memory at startup."]]
+     }
+    ]
+   },
+   {
+    "layer": "oc",
+    "source": "oc",
+    "name": "OpenCore",
+    "short": "OpenCore",
+    "line": "starts the Mac and adds hao's kernel parts",
+    "mb": 35,
+    "about": "The startup program. It makes a 2012 Mac able to start macOS 27, loads the kernel with hao's parts, and applies the repairs computed for exactly this kernel.",
+    "facts": [["On disk", "35 MB"]]
+   },
+   {
+    "layer": "disk",
+    "source": "ta",
+    "name": "Disk layout and Recovery",
+    "short": "Recovery",
+    "line": "System, Data, Preboot and Recovery, as on any Mac",
+    "mb": 1500,
+    "about": "The same volumes as a normal Mac, and a Recovery from macOS Tahoe, which can still start on Intel.",
+    "facts": [["Recovery", "1.5 GB"]]
+   },
+   {
+    "layer": "hw",
+    "source": "hw",
+    "name": "iMac, 27-inch, mid-2012",
+    "line": "Intel Ivy Bridge CPU · Intel HD Graphics 4000",
+    "about": "The Mac hao is developed and tested on. Its last supported macOS was Catalina.",
+    "facts": [["Model", "MacBookPro9,2"]]
+   }
+  ],
+  "band": "Graphics, kernel and OpenCore",
+  "sealed": ["apps", "rt", "gfx", "drv"],
+  "runs": {
+   "aot": "translated before it was opened",
+   "jit": "translated as it runs",
+   "int": "one instruction at a time",
+   "br": "ARM call in, Intel call out"
+  },
+  "build_steps": [
+   {
+    "layer": "disk",
+    "title": "An empty disk",
+    "text": "A partition table, an APFS container and the System volume.",
+    "tag": "Layer 1 of 10",
+    "adds": ["disk"]
+   },
+   {
+    "layer": "apps",
+    "title": "Golden Gate's System",
+    "text": "Copied first, while System is the only volume, so APFS keeps its identity.",
+    "tag": "Layer 2 of 10",
+    "adds": ["apps"]
+   },
+   {
+    "layer": "disk",
+    "title": "The other volumes",
+    "text": "Data, Preboot, Recovery and VM join it.",
+    "tag": "Layer 3 of 10"
+   },
+   {
+    "layer": "drv",
+    "title": "Tahoe's drivers and the kernel",
+    "text": "Golden Gate has no Intel drivers. Tahoe's go in, with the Darwin 27 Intel kernel.",
+    "tag": "Layer 4 of 10",
+    "adds": ["drv", "xnu"],
+    "parts": ["kext"]
+   },
+   {
+    "layer": "oc",
+    "title": "Startup files",
+    "text": "Tahoe's Intel files for Preboot and Recovery, and OpenCore on the EFI partition.",
+    "tag": "Layer 5 of 10",
+    "adds": ["oc"]
+   },
+   {
+    "layer": "gfx",
+    "title": "OCLP's hardware support",
+    "text": "Metal and OpenGL for the HD 4000, wireless and audio.",
+    "tag": "Layer 6 of 10",
+    "adds": ["gfx"]
+   },
+   {
+    "layer": "xnu",
+    "title": "The kernel collections are linked",
+    "text": "hao's own steps run in a fixed order. First Tahoe's linker joins the drivers to the Darwin 27 kernel; every later step reads the result.",
+    "tag": "Layer 7 of 10"
+   },
+   {
+    "layer": "fw",
+    "title": "The Intel frameworks",
+    "text": "Golden Gate's Intel shared cache goes in, with Tahoe's DriverKit and hao's repairs.",
+    "tag": "Layer 7 of 10",
+    "adds": ["fw"]
+   },
+   {
+    "layer": "rt",
+    "title": "hao-runtime and the launchers",
+    "text": "The runtime is installed, and every ARM-only program gets its Intel launcher.",
+    "tag": "Layer 7 of 10",
+    "adds": ["rt"],
+    "parts": ["stub"]
+   },
+   {
+    "layer": "gfx",
+    "title": "Graphics repairs",
+    "text": "Apple's Metal libraries are rewritten for the HD 4000's compiler, and the missing Metal features are added.",
+    "tag": "Layer 7 of 10",
+    "parts": ["ab"]
+   },
+   {
+    "layer": "fw",
+    "title": "The shared cache is rebuilt",
+    "text": "The replaced libraries are folded in, and the Objective-C and Swift tables are made again.",
+    "tag": "Layer 7 of 10",
+    "parts": ["cache"]
+   },
+   {
+    "layer": "apps",
+    "title": "Sealed",
+    "text": "Preboot is updated and the System is snapshotted. It is read-only from here.",
+    "tag": "Layer 8 of 10",
+    "seal": true
+   },
+   {
+    "layer": "seed",
+    "title": "After the seal",
+    "text": "The first-start caches, OpenCore's repairs for exactly this kernel collection, the hao command, then the finished EFI partition.",
+    "tag": "Layers 9 and 10 of 10",
+    "adds": ["seed"],
+    "parts": ["icp", "hx"]
+   }
+  ]
   }
  ]
 }
