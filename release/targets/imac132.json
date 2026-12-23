@@ -149,7 +149,7 @@
         "class_code": "0x030000",
         "acpi_path": "IOACPIPlane:/_SB/PCI0@0/IGPU@20000",
         "pci_path": "PciRoot(0x0)/Pci(0x2,0x0)",
-        "model": "Intel HD Graphics 4000 (IORegistry model string; PCI ID is 8086:0152)"
+        "model": "Intel HD Graphics 2500 (IORegistry model string; PCI ID is 8086:0152)"
       },
       {
         "name": "XHC1",
