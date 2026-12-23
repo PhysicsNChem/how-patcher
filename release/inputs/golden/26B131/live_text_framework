@@ -9,4 +9,4 @@
 # detector are the ac8cc312 bytes; only the build records (unit name, source paths) differ.
 # Remade 2026-11-27 by src/build live-text at 73ddd009 (rows live_text_inputs, libhelloblur, metal_llvm): every file of
 # compiler-service/ and framework/ byte for byte.
-ad6b038ff179974febeb038e4f1fd9cd81b75ea8b617b26d76618792d3442f8d store/artifacts/live-text-26B131-20261127-0360c10e/framework
+b1027e7e26cf553d82558681b5936f1e6d98d898061092726d7aea1b5b50a0ba store/artifacts/live-text-26B131-20261127-0360c10e/framework

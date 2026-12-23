@@ -1,0 +1,83 @@
+{
+  "schema": 3,
+  "id": "golden-gate-model-gates-mbp92",
+  "version": 1,
+  "summary": "Takes the MacBookPro9,2 off 27.x's unsupported-model lists for Sidecar, AirPlay to Mac and Continuity Camera (pack",
+  "status": "tested",
+  "pack": "mbp92",
+  "stage": "oclp-hook",
+  "after": [
+    {
+      "patch": "golden-gate-userspace",
+      "reason": "Model-gate cache edits apply on top of RosettaOS shared cache"
+    }
+  ],
+  "order_group": "image",
+  "order_rank": 40,
+  "tests": [
+    {
+      "kind": "bytes",
+      "path": "System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_x86_64.01",
+      "detail": "target bytes/structure match declared edit ops"
+    }
+  ],
+  "effects": [
+    "delta:system"
+  ],
+  "states": [
+    "system-edit"
+  ],
+  "provides": [
+    "patch:golden-gate-model-gates-mbp92"
+  ],
+  "requires": {
+    "os": "any",
+    "donor": "any",
+    "cpu": "any",
+    "gpu": "any",
+    "firmware": "any"
+  },
+  "edit": [
+    {
+      "path": "System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_x86_64.01",
+      "when_target": "model_gates",
+      "origin": {
+        "kind": "apple",
+        "name": "RosettaOS x86_64 shared cache (26B131)",
+        "row": "golden_gate_userspace"
+      },
+      "ops": [
+        {
+          "id": "model-gates",
+          "op": "dsc.replace",
+          "args": {
+            "resolved": {
+              "2992c56ec67804a411c973c715dd86984bde657f52e5aa07dfefec69fa5bd9d5": [
+                {
+                  "at": 197117575,
+                  "before": "4d6163426f6f6b50726f392c32",
+                  "after": "4e6163426f6f6b50726f392c32",
+                  "reason": "Sidecar (an iPad as a second display): take MacBookPro9,2 off the unsupported-model list"
+                },
+                {
+                  "at": 646027599,
+                  "before": "4d6163426f6f6b50726f392c32",
+                  "after": "4e6163426f6f6b50726f392c32",
+                  "reason": "AirPlay to Mac (this Mac as an AirPlay receiver): take MacBookPro9,2 off the unsupported-model list"
+                },
+                {
+                  "at": 508183874,
+                  "before": "4d6163426f6f6b50726f392c32",
+                  "after": "4e6163426f6f6b50726f392c32",
+                  "reason": "Continuity Camera: take MacBookPro9,2 off the unsupported-model list"
+                }
+              ]
+            }
+          },
+          "reason": "Sidecar, AirPlay to Mac and Continuity Camera no longer find this Mac on their unsupported-model lists: its entry is renamed in place. golden-gate-userspace's cryptex build makes the edit (src/model_gates.py) from release/targets/mbp92.json's platform_data model_gates, and its resign-4k-pages step re-signs the pages; the sites are for the Apple original"
+        }
+      ],
+      "holds": "ours"
+    }
+  ]
+}
