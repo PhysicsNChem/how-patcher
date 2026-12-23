@@ -1,0 +1,334 @@
+{
+ "model": "iMac13,1",
+ "board_id": "Mac-00BE6ED71E35EB86",
+ "gpu": "NVIDIA GeForce 660M (Kepler); Intel HD Graphics 4000 (Ivy Bridge)",
+ "facts": {
+  "gpu": [
+   "intel-ivb",
+   "nvidia-kepler"
+  ],
+  "firmware": "none",
+  "note": "Ivy Bridge iGPU plus Kepler dGPU, as iMac13,2"
+ },
+ "esp": {
+  "path": "store/cache/esp/01-pristine-ESP.tar",
+  "note": "pristine ESP tar; per-model OCLP capture not yet recorded for iMac13,1"
+ },
+ "oclp_hardware_profile": {
+  "format": 1,
+  "sources": {
+   "model, board_id": "release/host-tools/oclp-hardware/packs imac131.json detect.board_ids and models.json (board Mac-00BE6ED71E35EB86)",
+   "cpu": "Ivy Bridge generation, same as release/targets/imac132.json; per-model capture pending"
+  },
+  "model": "iMac13,1",
+  "board_id": "Mac-00BE6ED71E35EB86",
+  "firmware_vendor": "Apple",
+  "cpu": {
+   "name": "Intel(R) Core(TM) i5-3470S CPU @ 2.90GHz",
+   "flags": [
+    "FPU",
+    "VME",
+    "DE",
+    "PSE",
+    "TSC",
+    "MSR",
+    "PAE",
+    "MCE",
+    "CX8",
+    "APIC",
+    "SEP",
+    "MTRR",
+    "PGE",
+    "MCA",
+    "CMOV",
+    "PAT",
+    "PSE36",
+    "CLFSH",
+    "DS",
+    "ACPI",
+    "MMX",
+    "FXSR",
+    "SSE",
+    "SSE2",
+    "SS",
+    "HTT",
+    "TM",
+    "PBE",
+    "SSE3",
+    "PCLMULQDQ",
+    "DTES64",
+    "MON",
+    "DSCPL",
+    "VMX",
+    "SMX",
+    "EST",
+    "TM2",
+    "SSSE3",
+    "CX16",
+    "TPR",
+    "PDCM",
+    "SSE4.1",
+    "SSE4.2",
+    "x2APIC",
+    "POPCNT",
+    "AES",
+    "PCID",
+    "XSAVE",
+    "OSXSAVE",
+    "TSCTMR",
+    "AVX1.0",
+    "RDRAND",
+    "F16C"
+   ],
+   "leafs": []
+  },
+  "ambient_light_sensor": true,
+  "pcie_webcam": false,
+  "t1_chip": false,
+  "oclp_patch_sets_record": [
+   "Metal 3802 Common",
+   "Metal 3802 .metallibs Tahoe",
+   "Big Sur GVA",
+   "Monterey OpenCL",
+   "Big Sur OpenCL",
+   "Tahoe Graphics",
+   "Intel Ivy Bridge",
+   "Nvidia Kepler",
+   "Modern Wireless Common",
+   "Modern Audio"
+  ],
+  "pci": [
+   {
+    "name": "MCHC",
+    "vendor_id": "0x8086",
+    "device_id": "0x0150",
+    "class_code": "0x060000",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/MCHC@0",
+    "pci_path": "PciRoot(0x0)/Pci(0x0,0x0)"
+   },
+   {
+    "name": "P0P2",
+    "vendor_id": "0x8086",
+    "device_id": "0x0151",
+    "class_code": "0x060400",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/P0P2@10000",
+    "pci_path": "PciRoot(0x0)/Pci(0x1,0x0)"
+   },
+   {
+    "name": "GFX0",
+    "vendor_id": "0x10de",
+    "device_id": "0x0fe0",
+    "class_code": "0x030000",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/P0P2@10000/GFX0@0",
+    "pci_path": "PciRoot(0x0)/Pci(0x1,0x0)/Pci(0x0,0x0)",
+    "model": "NVIDIA GeForce GTX 660M"
+   },
+   {
+    "name": "HDAU",
+    "vendor_id": "0x10de",
+    "device_id": "0x0e1b",
+    "class_code": "0x040300",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/P0P2@10000/HDAU@1",
+    "pci_path": "PciRoot(0x0)/Pci(0x1,0x0)/Pci(0x0,0x1)"
+   },
+   {
+    "name": "IGPU",
+    "vendor_id": "0x8086",
+    "device_id": "0x0152",
+    "class_code": "0x030000",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/IGPU@20000",
+    "pci_path": "PciRoot(0x0)/Pci(0x2,0x0)",
+    "model": "Intel HD Graphics 4000 (IORegistry model string; PCI ID is 8086:0152)"
+   },
+   {
+    "name": "XHC1",
+    "vendor_id": "0x8086",
+    "device_id": "0x1e31",
+    "class_code": "0x0c0330",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/XHC1@140000",
+    "pci_path": "PciRoot(0x0)/Pci(0x14,0x0)"
+   },
+   {
+    "name": "pci8086,1e3a",
+    "vendor_id": "0x8086",
+    "device_id": "0x1e3a",
+    "class_code": "0x078000",
+    "pci_path": "PciRoot(0x0)/Pci(0x16,0x0)"
+   },
+   {
+    "name": "EHC2",
+    "vendor_id": "0x8086",
+    "device_id": "0x1e2d",
+    "class_code": "0x0c0320",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/EHC2@1a0000",
+    "pci_path": "PciRoot(0x0)/Pci(0x1a,0x0)"
+   },
+   {
+    "name": "HDEF",
+    "vendor_id": "0x8086",
+    "device_id": "0x1e20",
+    "class_code": "0x040300",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/HDEF@1b0000",
+    "pci_path": "PciRoot(0x0)/Pci(0x1b,0x0)"
+   },
+   {
+    "name": "RP01",
+    "vendor_id": "0x8086",
+    "device_id": "0x1e10",
+    "class_code": "0x060400",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/RP01@1c0000",
+    "pci_path": "PciRoot(0x0)/Pci(0x1c,0x0)"
+   },
+   {
+    "name": "RP03",
+    "vendor_id": "0x8086",
+    "device_id": "0x1e14",
+    "class_code": "0x060400",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/RP03@1c0002",
+    "pci_path": "PciRoot(0x0)/Pci(0x1c,0x2)"
+   },
+   {
+    "name": "GIGE",
+    "vendor_id": "0x14e4",
+    "device_id": "0x1686",
+    "class_code": "0x020000",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/RP03@1c0002/GIGE@0",
+    "pci_path": "PciRoot(0x0)/Pci(0x1c,0x2)/Pci(0x0,0x0)",
+    "model": "Apple 57766-A1"
+   },
+   {
+    "name": "SDXC",
+    "vendor_id": "0x14e4",
+    "device_id": "0x16bc",
+    "class_code": "0x080501",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/RP03@1c0002/SDXC@1",
+    "pci_path": "PciRoot(0x0)/Pci(0x1c,0x2)/Pci(0x0,0x1)"
+   },
+   {
+    "name": "RP04",
+    "vendor_id": "0x8086",
+    "device_id": "0x1e16",
+    "class_code": "0x060400",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/RP04@1c0003",
+    "pci_path": "PciRoot(0x0)/Pci(0x1c,0x3)"
+   },
+   {
+    "name": "ARPT",
+    "vendor_id": "0x14e4",
+    "device_id": "0x4331",
+    "class_code": "0x028000",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/RP04@1c0003/ARPT@0",
+    "pci_path": "PciRoot(0x0)/Pci(0x1c,0x3)/Pci(0x0,0x0)"
+   },
+   {
+    "name": "RP05",
+    "vendor_id": "0x8086",
+    "device_id": "0x1e18",
+    "class_code": "0x060400",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/RP05@1c0004",
+    "pci_path": "PciRoot(0x0)/Pci(0x1c,0x4)"
+   },
+   {
+    "name": "UPSB",
+    "vendor_id": "0x8086",
+    "device_id": "0x1547",
+    "class_code": "0x060400",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/RP05@1c0004/UPSB@0",
+    "pci_path": "PciRoot(0x0)/Pci(0x1c,0x4)/Pci(0x0,0x0)"
+   },
+   {
+    "name": "DSB0",
+    "vendor_id": "0x8086",
+    "device_id": "0x1547",
+    "class_code": "0x060400",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/RP05@1c0004/UPSB@0/DSB0@0",
+    "pci_path": "PciRoot(0x0)/Pci(0x1c,0x4)/Pci(0x0,0x0)/Pci(0x0,0x0)"
+   },
+   {
+    "name": "NHI0",
+    "vendor_id": "0x8086",
+    "device_id": "0x1547",
+    "class_code": "0x088000",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/RP05@1c0004/UPSB@0/DSB0@0/NHI0@0",
+    "pci_path": "PciRoot(0x0)/Pci(0x1c,0x4)/Pci(0x0,0x0)/Pci(0x0,0x0)/Pci(0x0,0x0)"
+   },
+   {
+    "name": "DSB1",
+    "vendor_id": "0x8086",
+    "device_id": "0x1547",
+    "class_code": "0x060400",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/RP05@1c0004/UPSB@0/DSB1@30000",
+    "pci_path": "PciRoot(0x0)/Pci(0x1c,0x4)/Pci(0x0,0x0)/Pci(0x3,0x0)"
+   },
+   {
+    "name": "DSB2",
+    "vendor_id": "0x8086",
+    "device_id": "0x1547",
+    "class_code": "0x060400",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/RP05@1c0004/UPSB@0/DSB2@40000",
+    "pci_path": "PciRoot(0x0)/Pci(0x1c,0x4)/Pci(0x0,0x0)/Pci(0x4,0x0)"
+   },
+   {
+    "name": "DSB3",
+    "vendor_id": "0x8086",
+    "device_id": "0x1547",
+    "class_code": "0x060400",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/RP05@1c0004/UPSB@0/DSB3@50000",
+    "pci_path": "PciRoot(0x0)/Pci(0x1c,0x4)/Pci(0x0,0x0)/Pci(0x5,0x0)"
+   },
+   {
+    "name": "DSB4",
+    "vendor_id": "0x8086",
+    "device_id": "0x1547",
+    "class_code": "0x060400",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/RP05@1c0004/UPSB@0/DSB4@60000",
+    "pci_path": "PciRoot(0x0)/Pci(0x1c,0x4)/Pci(0x0,0x0)/Pci(0x6,0x0)"
+   },
+   {
+    "name": "EHC1",
+    "vendor_id": "0x8086",
+    "device_id": "0x1e26",
+    "class_code": "0x0c0320",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/EHC1@1d0000",
+    "pci_path": "PciRoot(0x0)/Pci(0x1d,0x0)"
+   },
+   {
+    "name": "pci-bridge",
+    "vendor_id": "0x8086",
+    "device_id": "0x244e",
+    "class_code": "0x060401",
+    "pci_path": "PciRoot(0x0)/Pci(0x1e,0x0)"
+   },
+   {
+    "name": "LPCB",
+    "vendor_id": "0x8086",
+    "device_id": "0x1e44",
+    "class_code": "0x060100",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/LPCB@1f0000",
+    "pci_path": "PciRoot(0x0)/Pci(0x1f,0x0)"
+   },
+   {
+    "name": "SATA",
+    "vendor_id": "0x8086",
+    "device_id": "0x1e02",
+    "class_code": "0x010601",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/SATA@1f0002",
+    "pci_path": "PciRoot(0x0)/Pci(0x1f,0x2)"
+   },
+   {
+    "name": "SBUS",
+    "vendor_id": "0x8086",
+    "device_id": "0x1e22",
+    "class_code": "0x0c0500",
+    "acpi_path": "IOACPIPlane:/_SB/PCI0@0/SBUS@1f0003",
+    "pci_path": "PciRoot(0x0)/Pci(0x1f,0x3)"
+   }
+  ]
+ },
+ "platform_data": {
+  "model_gates": {
+   "renamed": "iNac13,1",
+   "note": "iNac13,1's entry in the unsupported-model lists of macOS 12+ features, renamed by golden-gate-userspace's cryptex build"
+  }
+ }
+}

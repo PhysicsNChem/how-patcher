@@ -1,0 +1,6 @@
+{
+ "comment": "golden-gate-26C91: macOS 27.3.1 (26C91) image on Apple's shared cache: the stock_cache form of beta-v0.0.1 (no dev recipes, no logging-only recipes).",
+ "target": "mbp92",
+ "recipes": [],
+ "release": true
+}
