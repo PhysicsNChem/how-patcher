@@ -1,3 +1,3 @@
-# Golden Gate userspace payload made by src/host-tools/userspace-payload from the 27.2.1 IPSW.
+# Golden Gate userspace payload made by release/unpack/ipsw-stream from the 27.3.1 (26C91) IPSW.
 # hash: without userspace.json  # the producer's record (its commit): a remake from the same IPSW matches
-060bd378064461f4778fb3c312dffc7f181a1a0d3f534bdf76fefb4ba7798038 store/artifacts/golden-gate-userspace-26B131-20261111-233e85a09887/payload
+cbfb003b8c9d725aec1faf2d8a5c8133731dc6e0b5577cfe2ea7087b5f62e605 store/artifacts/golden-gate-userspace-26C91-20261223-92b0957141a4/payload

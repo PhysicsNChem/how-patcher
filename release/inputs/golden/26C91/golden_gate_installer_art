@@ -1,5 +1,5 @@
-# The macOS 27.2.1 (26B131) installer's icon (InstallAssistant.icns, Assets.car) and its licence in every language
-# (LANG.lproj/License.rtf), from row golden_gate_basesystem's installer bundle: pipeline/unpack/installer-art
-# (deterministic tar), made on the user's Mac by pipeline/make-on-mac after golden_gate_basesystem. rec-reinstall
+# The macOS 27.3.1 (26C91) installer's icon (InstallAssistant.icns, Assets.car) and its licence in every language
+# (LANG.lproj/License.rtf), from row golden_gate_basesystem's installer bundle: release/unpack/installer-art
+# (deterministic tar), made on the user's Mac by release/make-on-mac after golden_gate_basesystem. rec-reinstall
 # installs them over the Recovery's installer bundle.
-2d0b0bde2669764b6edb00b65525227b1c54af1ba4dba7fe8464276290f71c3d store/inputs/basesystem-26B131/installer-art/golden-gate-installer-art.tar
+9059d2f52afc36d425903f1f3b9bc4a81126f794ed499b40e2df6bea5b38b906 store/inputs/basesystem-26C91/installer-art/golden-gate-installer-art.tar
