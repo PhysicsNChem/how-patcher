@@ -604,12 +604,12 @@ def steps(r, fs, a):
                 if out.exists() and not r.dry:
                     out.unlink()
                 r.sh('mkdir', '-p', out.parent)
-                r.sh('cp', '-c', src, out)
+                r.sh('/bin/cp', '-c', src, out)  # BSD cp's APFS clone; a Homebrew coreutils cp on PATH has no -c
         if not checks(fs, 'tahoe_os_cache_x86_64h'):
             cache = P('tahoe_os_cache_x86_64h').parent
             if cache.exists() and not r.dry:
                 shutil.rmtree(cache)
-            r.sh('cp', '-c', '-R', d / 'out/os-cache', cache)
+            r.sh('/bin/cp', '-c', '-R', d / 'out/os-cache', cache)  # BSD cp's APFS clone; see above
         T, R = 'release/host-tools/tahoe-donors/make', d / 'recipe.json'
         tree = ['--tree', d / 'tree', '--metadata', d / 'lists/sys.tsv', '--links', d / 'zip/AssetData/payloadv2/links.txt']
         layout = ['--tree', d / 'tree', '--unpack', d, '--map', d / 'preboot-recovery-map.tsv']
