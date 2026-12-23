@@ -770,10 +770,14 @@ def build_release(assembly, version, stage=None, prerelease=True, channel=None, 
             # "check" (a command of this checkout) ships only when it passes: the region file made again from the
             # private catalogs must be the pinned one.
             repo, commit = producer_of(row, hit)
+            if not commit:
+                # before make_asset: staging the file first would orphan it when the row is dropped here
+                problems.append('%s: harvested, but its artifact names no producer commit' % row)
+                continue
             publish = entry.get('publish', 'tar')
             file, size, digest, bad = make_asset(row, hit, dict(entry, publish=publish), stage)
-            if bad or not commit:
-                problems += bad or ['%s: harvested, but its artifact names no producer commit' % row]
+            if bad:
+                problems += bad
                 continue
             if entry.get('check'):
                 bad = run_check(row, entry['check'])
@@ -1383,10 +1387,12 @@ def main(argv):
             for p in blocked:
                 print('  ' + p, file=sys.stderr)
             if stage is not None:
-                for x in rel['assets'] + rel.get('sources', []):
-                    (stage / x['file']).unlink(missing_ok=True)
-                if rel.get('bundle'):
-                    (stage / rel['bundle']['file']).unlink(missing_ok=True)
+                # Clear the whole stage, not just the merged release's listed assets: each assembly's cut stages
+                # its own files, and files deduped away in the merge would otherwise be left behind. The stage was
+                # verified empty (apart from dotfiles) before the cut started, so nothing pre-existing is at risk.
+                for x in stage.iterdir():
+                    if not x.name.startswith('.'):
+                        x.unlink() if x.is_file() or x.is_symlink() else __import__('shutil').rmtree(x)
             return 1
         out_path.write_text(json.dumps(rel, indent=1) + '\n')
         if rel.get('dev'):

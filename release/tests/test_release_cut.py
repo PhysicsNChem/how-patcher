@@ -21,6 +21,11 @@ RELEASE_ASSEMBLY = TOP / 'profiles/mbp92-26B131-beta-v0.0.1.json'
 DEV_ASSEMBLY = TOP / 'profiles/dev-mbp92-26B131-beta-v0.0.1.json'
 CONTENT = {"ours", "made-on-mac", "download", "harvested", "in-checkout", "dev-local", "private-input", "pending"}
 STORE = not os.environ.get('HAO_CI') and (TOP / 'store/artifacts').is_dir()
+# The region test needs the pinned region artifact itself (and its build.json, for its producer commit), not just
+# a store/artifacts directory: a store fetched only in part has the directory and none of the artifacts.
+_REGION_ROW = TOP / 'release/inputs/common/swift_guest_region_26B131'
+_REGION_ARTIFACT = TOP / _REGION_ROW.read_text().splitlines()[-1].split()[1] if _REGION_ROW.is_file() else Path()
+STORE_REGION = STORE and _REGION_ARTIFACT.is_file() and (_REGION_ARTIFACT.parent / 'build.json').is_file()
 
 
 _LEDGER = tempfile.TemporaryDirectory()
@@ -474,7 +479,7 @@ class PrivateInputs(unittest.TestCase):
         self.assertIsNone(R['run_check']('r', 'release/guest-region --classify'))     # every row classed: a no-op
         self.assertIn('r: its check', R['run_check']('r', 'release/guest-region --no-such-option'))
 
-    @unittest.skipUnless(STORE, 'needs the store')
+    @unittest.skipUnless(STORE_REGION, 'needs the pinned swift_guest_region_26B131 artifact in the store')
     def test_a_release_naming_a_catalog_is_refused_and_the_region_ships_for_the_9_2(self):
         from unittest import mock
         g = R['build_release'].__globals__

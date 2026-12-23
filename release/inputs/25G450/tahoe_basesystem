@@ -1,3 +1,3 @@
-# Tahoe's x86_64 BaseSystem (the USB installer's Recovery), rebuilt by pipeline/unpack/donor-inputs from the 25G342
+# Tahoe's x86_64 BaseSystem (the USB installer's Recovery), rebuilt by pipeline/unpack/donor-inputs from the 26.7.5
 # installer's basesystem patch and checked against Apple's BaseSystem.chunklist; the same bytes as donor-inputs/out's.
-a50b68cc5e3880a598dccc0dec09d2adc9ba00e2934acff85d8d380faf1b035b store/inputs/25G342/basesystem/BaseSystem-x86_64.dmg
+f9bc50fbfc50aeaba6b511a34304ca0d6001e42982f61020182fb69b75f0ef26 store/inputs/25G450/basesystem/BaseSystem-x86_64.dmg

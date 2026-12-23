@@ -518,14 +518,14 @@ class ReleaseFilesScope(unittest.TestCase):
     def test_rows_that_declare_it_name_release_classes_lists(self):
         top = Path(__file__).resolve().parents[2]
         classes = json.loads((top / 'release' / 'release-classes.json').read_text())['rows']
-        found = 0
+        found = set()  # row names, not files: the same row lives in several builds (25G342 and 25G450, 26B131 and 26C91)
         for f in sorted((top / 'release' / 'inputs').rglob('*')):
             if f.is_file() and any(self.L['HASH_SCOPE'].match(l) for l in f.read_text().splitlines()):
-                found += 1
+                found.add(f.name)
                 only = self.L['scope'](str(f.parent), f.name)
                 entry = classes[f.name]
                 self.assertEqual(only, entry['include'] + [m['path'] for m in entry.get('made_on_mac_files', [])])
-        self.assertEqual(found, 8)
+        self.assertEqual(len(found), 8)
 
 
 class HashWithout(unittest.TestCase):
