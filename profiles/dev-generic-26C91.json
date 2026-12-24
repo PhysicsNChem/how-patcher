@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "target": "generic",
-  "golden_build": "26B131",
-  "donor_build": "25G342",
+  "golden_build": "26C91",
+  "donor_build": "25G450",
   "oclp": "fd83bda09",
   "patch_set": "dev-generic",
   "name": "macOS",
@@ -15,5 +15,5 @@
     "recovery": "tahoe_recovery_donors"
   },
   "workspace_size_bytes": 171798691840,
-  "repo": "store/images/dev-generic-26B131"
+  "repo": "store/images/dev-generic-26C91"
 }
