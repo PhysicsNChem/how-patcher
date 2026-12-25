@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -558,13 +559,27 @@ func (m *maker) donorInputs() error {
 	return g.Wait()
 }
 
+// buildKey parses a build string like 25G342 into a comparable (major, minor) pair.
+func buildKey(build string) [2]int {
+	var key [2]int
+	for i, part := range regexp.MustCompile(`\d+`).FindAllString(build, -1) {
+		if i < 2 {
+			key[i], _ = strconv.Atoi(part)
+		}
+	}
+	return key
+}
+
 func (m *maker) expandKDK() error {
 	r, err := m.row("kdk")
 	if err != nil {
 		return err
 	}
 	v := regexp.MustCompile(`^Kernel_Debug_Kit_([\d.]+)_build_(\w+)\.dmg$`).FindStringSubmatch(filepath.Base(r.Path))
-	if len(v) != 3 || v[2] != m.a.Donor {
+	// The KDK for a donor build may not exist yet (e.g. no KDK for 26.7.5): port forward from the
+	// latest KDK at or below the donor build (25G342 serves 25G450), never from a newer one.
+	if len(v) != 3 || buildKey(v[2])[0] > buildKey(m.a.Donor)[0] ||
+		buildKey(v[2])[0] == buildKey(m.a.Donor)[0] && buildKey(v[2])[1] > buildKey(m.a.Donor)[1] {
 		return fmt.Errorf("unknown Kernel Debug Kit for %s", m.a.Donor)
 	}
 	m.kdk = "KDK_" + v[1] + "_" + v[2] + ".kdk"

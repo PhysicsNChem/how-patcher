@@ -417,13 +417,24 @@ func (x *X86) ModelGates(gates Gates, target Target) (*Plan, error) {
 				return nil, fmt.Errorf("MISSING/unsupported: model gate: expected %s once in __TEXT __cstring/__const, found %d", m, len(hits))
 			}
 			h := hits[0]
+			// Inside a model list: flanked by model names on both sides, or at the end of a run of
+			// at least three consecutive model names (iMac13,2 ends its list in the 26C91 cache).
 			before := h.strings[:h.at-1]
 			before = before[bytes.LastIndexByte(before, 0)+1:]
 			after := h.strings[h.at+len(model)+1:]
 			if k := bytes.IndexByte(after, 0); k >= 0 {
 				after = after[:k]
 			}
-			if !macModel.Match(before) || !macModel.Match(after) {
+			backRun := 1
+			for i := bytes.LastIndexByte(h.strings[:h.at-1], 0) + 1; i >= 0; {
+				j := bytes.LastIndexByte(h.strings[:i], 0) + 1
+				if !macModel.Match(h.strings[j:i]) {
+					break
+				}
+				backRun++
+				i = j - 1
+			}
+			if !(macModel.Match(before) && macModel.Match(after)) && backRun < 3 {
 				return nil, fmt.Errorf("MISSING/unsupported: model gate: %s is not inside a model list", m)
 			}
 			return []site{{h.start + uint64(h.at), model, renamed, fmt.Sprintf("take %s off the unsupported-model list", m)}}, nil

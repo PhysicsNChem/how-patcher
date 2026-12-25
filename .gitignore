@@ -49,6 +49,7 @@ __pycache__/
 *.pyc
 .DS_Store
 
+
 # Local editor and agent settings.
 .claude/
 AGENTS.md

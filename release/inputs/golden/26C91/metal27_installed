@@ -14,4 +14,4 @@
 # The stand-ins give 31001 the specialized name of a type-15 request (QuartzCore's shaders; the abort's cause), and
 # drop 27's per-module hash records from a type-14 (function stitching) request (CoreImage; Language Chooser).
 # hash: without build.json  # the build record: a remake of the same outputs matches
-83a18c544be314e428a35c2382400fe14ea14d515152340c77285d0130b8691c store/artifacts/metal27-installed-20261201-0c000aac7677
+6026eabd4bbc92a93f275415f83e8d3928bfca105c838de57fdaa58189e1b7ba store/artifacts/metal27-installed-20261201-0c000aac7677

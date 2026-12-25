@@ -103,7 +103,7 @@ it writes the image.
 | `--target mbp92 \| generic` | the patch set (asked when not given) |
 | `--shared-cache rebuilt \| stock` | the shared cache (asked when not given) |
 | `--to FOLDER` | where the image bundle goes (asked when not given) |
-| `--deliver netboot \| none` | MacBookPro9,2 only: serve the bundle over the network when it is built, or not (asked when not given) |
+| `--deliver netboot \| none` | serve the bundle over the network when it is built, or not (asked when not given; firmware behaviour proven on MacBookPro9,2) |
 | `--release FILE` | the release.json to take the files from (default: the one beside hao) |
 | `--cache DIR` | where downloads are kept (default `~/Library/Caches/hao`; with `--to` a drive, `hao-downloads` on it) |
 | `--inputs-from DIR \| URL` | the build's inputs from an assets folder, or a server offering one (the build Mac's NetBoot server), instead of the release's downloads |
@@ -219,7 +219,7 @@ what to do on the Intel Mac.
 | `--with-image` | an SSD that holds the installer and the macOS 27 image (below) |
 | `--shared-cache rebuilt\|stock` | with `--with-image`: [which shared cache](#the-shared-cache); asked when not given |
 | `--bundle DIR` | an image `hao build-image` made: put on the drive instead of the installation files; with `--netboot`, below |
-| `--netboot` | MacBookPro9,2 only: no drive (below) |
+| `--netboot` | no drive (below; firmware behaviour proven on MacBookPro9,2) |
 | `--lan` | with `--netboot`: both Macs on the same router instead of a cable between them |
 | `--allow-mac MAC` | with `--netboot --lan`: only this Ethernet address may start from this Mac (repeatable) |
 

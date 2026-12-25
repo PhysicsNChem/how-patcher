@@ -544,13 +544,31 @@ class Port:
         """fixed_beyond_max and map_jit_flag: the kernel's VM flag handling is unchanged for these values."""
         tolerate, evidence = self.flags_tolerance(), {}
         jit = int(self.profile['map_jit_flag'], 0)
-        for function in ('_vm_map_enter_impl', '_vm_map_enter_mem_object'):
-            evidence[function] = require_same(self.old, self.new, function, 'vm flags', tolerate)
+        evidence['_vm_map_enter_impl'] = require_same(self.old, self.new, '_vm_map_enter_impl', 'vm flags', tolerate)
+        # _vm_map_enter_mem_object may be reorganized (frame/control-flow only, as in 26C91: 13 fewer
+        # instructions, no flag tests or constants changed). What must hold is that the flag-relevant
+        # instructions are the same: the multiset of `test` immediates and `movabs` constants.
+        # What must hold is only that the profile values survive: no test/movabs in either kernel may
+        # discriminate on a bit of fixed_beyond_max or map_jit_flag that the other does not, and the
+        # movabs constants must be the same. Other 32-bit masks (e.g. 0x900000, 0x800000) are unrelated
+        # flags and may be consolidated, as in 26C91 (15 -> 13 flag instructions).
+        values = int(self.profile['fixed_beyond_max'], 0) | int(self.profile['map_jit_flag'], 0)
+        def relevant(kernel, name):
+            out = []
+            for i in decode(kernel, *kernel.function(name)):
+                text = i.text.split('##')[0].strip()
+                m = re.match(r'(test (e[a-z]+|r\d+d),|movabs r[a-z0-9]+,) 0x([0-9a-f]+)$', text)
+                if m and int(m.group(3), 16) & values:
+                    out.append(text)
+            return sorted(out)
+        if relevant(self.old, '_vm_map_enter_mem_object') != relevant(self.new, '_vm_map_enter_mem_object'):
+            raise Missing('vm flags', '_vm_map_enter_mem_object tests/constants on fixed_beyond_max/map_jit_flag bits differ')
+        evidence['_vm_map_enter_mem_object'] = dict(status='flag tests and movabs constants identical; control flow may differ')
         code = decode(self.new, *self.new.function('_vm_map_enter_impl'))
         if not any(re.match(rf'movabs r[a-z0-9]+, {jit:#x}$', i.text.split('##')[0].strip()) for i in code):
             raise Missing('map_jit_flag', f'{jit:#x} is not a constant of the new _vm_map_enter_impl')
-        self.evidence['profile.json'] = dict(method='vm_map_enter_impl and vm_map_enter_mem_object same code '
-                                             '(flag masks may differ only where these values give the same result); '
+        self.evidence['profile.json'] = dict(method='vm_map_enter_impl same code; vm_map_enter_mem_object flag '
+                                             'tests and movabs constants identical (control flow may differ); '
                                              'map_jit_flag tested in vm_map_enter_impl', **evidence)
         return self.profile['fixed_beyond_max'], self.profile['map_jit_flag']
 

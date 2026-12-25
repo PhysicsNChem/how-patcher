@@ -139,15 +139,18 @@ def third_party(name):
     return str(runpy.run_path(str(TOP / 'third_party' / 'fetch'))['checkout'](name))
 
 
-def row(name):
+DEFAULT_LOCKS = ('release/inputs/golden/26B131', 'release/inputs/25G342', 'release/inputs/common')
+
+
+def row(name, locks=DEFAULT_LOCKS):
     L = runpy.run_path(str(TOP / 'release' / 'lock.py'))
-    for lock in ('release/inputs/golden/26B131', 'release/inputs/25G342', 'release/inputs/common'):
+    for lock in locks:
         if (TOP / lock / name).is_file():
             return L['path'](str(TOP / lock), name)
     raise Refused('no row %s' % name)
 
 
-def expand(word, name, t, out, given):
+def expand(word, name, t, out, given, locks=DEFAULT_LOCKS):
     def one(m):
         k = m[1]
         if k == 'top':
@@ -161,7 +164,7 @@ def expand(word, name, t, out, given):
         if k.startswith('third_party:'):
             return third_party(k.split(':', 1)[1])
         if k.startswith('row:'):
-            return row(k.split(':', 1)[1])
+            return row(k.split(':', 1)[1], locks)
         if k in (t.get('needs') or {}):
             if k not in given:
                 raise Refused('%s needs --with %s=PATH (%s)' % (name, k, t['needs'][k]))
@@ -199,7 +202,7 @@ def source_state():
     return S['commit'](TOP), S['dirty'](TOP)
 
 
-def build(name, t, out, given):
+def build(name, t, out, given, locks=DEFAULT_LOCKS):
     """Build target NAME into the new folder OUT; returns {FILE: (sha256, size)}."""
     out.mkdir(parents=True)
     commands = []
@@ -214,8 +217,8 @@ def build(name, t, out, given):
             os.chdir(cwd)
         commands.append('%s OUT' % t['function'])
     for step in t.get('steps', []):
-        cmd = [expand(w, name, t, out, given) for w in step]
-        run(cmd, expand(t.get('cwd', '{top}'), name, t, out, given))
+        cmd = [expand(w, name, t, out, given, locks) for w in step]
+        run(cmd, expand(t.get('cwd', '{top}'), name, t, out, given, locks))
         commands.append(cmd)
     sign = t.get('sign')
     if sign:
@@ -245,6 +248,10 @@ def build(name, t, out, given):
                   commands=[c if isinstance(c, str) else ' '.join(c).replace(str(TOP) + '/', '')
                             .replace(str(out), 'OUT') for c in commands],
                   outputs={o: s for o, (s, _) in made.items()})
+    if (out / 'build.json').is_file():
+        # A function target's own build.json (kernel-repairs' inputs record) is load-bearing for
+        # downstream targets; keep it and file this build's record under 'build' instead of clobbering it.
+        record = {**json.loads((out / 'build.json').read_text()), 'build': record}
     (out / 'build.json').write_text(json.dumps(record, indent=1) + '\n')
     return made
 
@@ -277,6 +284,7 @@ def main(argv=None):
     p.add_argument('--check', action='store_true')
     p.add_argument('--update-lock', action='store_true')
     p.add_argument('--artifact', type=Path, metavar='PARENT')
+    p.add_argument('--locks', metavar='FOLDERS', help='colon-separated lock folders, first wins (default: 26B131, 25G342, common)')
     a = p.parse_args(argv)
     targets = table()
     try:
@@ -306,7 +314,8 @@ def main(argv=None):
             out = (Path(tmp.name) if tmp else a.out.resolve()) / n
             if out.exists():
                 raise Refused('%s exists: give a new --out' % out)
-            made = build(n, targets[n], out, given)
+            locks = tuple(a.locks.split(':')) if a.locks else DEFAULT_LOCKS
+            made = build(n, targets[n], out, given, locks)
             if a.into:
                 for o in made:
                     (a.into / o).parent.mkdir(parents=True, exist_ok=True)

@@ -1,2 +1,3 @@
-# Bootstrap collection, before installing OpenCore kernel repairs.
-c8ae8b051dceb22d9c72538661bcfaa86f21f1291c18b6a356688a3788391bae store/artifacts/boot-kc-26B131-bootstrap/BootKernelExtensions.kc
+# Bootstrap collection, before installing OpenCore kernel repairs. Linked in the Tahoe (25G450) VM with kmutil create
+# from the 26B131 kernel and the 25G342 KDK extensions (enclosing UUID differs from the original link; repair-binding handles that).
+04e77799a59fba2b16cd3f4c397416f29181a46ea4491e612732b2d3b8b82728 store/artifacts/boot-kc-26B131-bootstrap/BootKernelExtensions.kc

@@ -346,7 +346,7 @@
       "showpicker": true,
       "oc_timeout": 5,
       "disable_mediaanalysisd": true,
-      "boot_efi": true
+      "boot_efi": false
     }
   },
   "platform_data": {

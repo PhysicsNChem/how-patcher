@@ -16,7 +16,7 @@ The receiving end is `ssdinstall` ([src/installer/ssdpush](../ssdpush/README.md)
 ## From hao
 
 `hao create-installer --netboot --bundle DIR` ([docs/commands.md](../../../docs/commands.md#hao-create-installer),
-`tools/hao/src/netboot.py`; MacBookPro9,2 only) is the user's way to run it: it lays out SRV from pinned pieces only and starts this server as root (`sudo -n`, after the one
+`tools/hao/src/netboot.py`; firmware behaviour proven on MacBookPro9,2 only) is the user's way to run it: it lays out SRV from pinned pieces only and starts this server as root (`sudo -n`, after the one
 password prompt) with `--once --plain --log`, in the foreground, never in launchd:
 
 | SRV | The one piece it comes from |
