@@ -379,12 +379,8 @@ func enterVolume(mount, device string) (*os.Root, error) {
 		r.Close()
 		return nil, err
 	}
-	real, err := filepath.EvalSymlinks(mount)
-	if err != nil {
-		real = mount
-	}
 	from, on := unix.ByteSliceToString(fs.Mntfromname[:]), unix.ByteSliceToString(fs.Mntonname[:])
-	if from != "/dev/"+device || (on != mount && on != real) {
+	if from != "/dev/"+device || !samePath(on, mount) {
 		r.Close()
 		return nil, fmt.Errorf("%s is mounted at %s, where this build mounted %s", from, on, device)
 	}

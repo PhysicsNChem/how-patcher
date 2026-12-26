@@ -525,3 +525,23 @@ func TestSetIDModesArePutBackAndChecked(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// prevent case sensitive bug from occuring as APFS is case-insensitive
+func TestSamePathCaseInsensitiveFilesystem(t *testing.T) {
+	dir := t.TempDir()
+
+	a := filepath.Join(dir, "GoLandProjects")
+	b := filepath.Join(dir, "GolandProjects")
+
+	if err := os.Mkdir(a, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(b); err != nil {
+		t.Skip("temporary filesystem is case-sensitive")
+	}
+
+	if !samePath(a, b) {
+		t.Fatalf("same filesystem directory considered different: %q and %q", a, b)
+	}
+}

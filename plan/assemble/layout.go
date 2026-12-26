@@ -21,10 +21,10 @@ import (
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/sys/unix"
 
-	"github.com/lythka/hao/plan/sys"
-	"github.com/lythka/hao/core/work"
 	"github.com/lythka/hao/core/pyjson"
+	"github.com/lythka/hao/core/work"
 	"github.com/lythka/hao/disk/vol"
+	"github.com/lythka/hao/plan/sys"
 )
 
 // The first three layers: the partition map and the System volume, the macOS 27 System copied into it while it is the only
@@ -188,7 +188,24 @@ func samePath(a, b string) bool {
 		}
 		return filepath.Clean(p)
 	}
-	return resolve(a) == resolve(b)
+
+	a, b = resolve(a), resolve(b)
+
+	if a == b {
+		return true
+	}
+
+	ai, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+
+	bi, err := os.Stat(b)
+	if err != nil {
+		return false
+	}
+
+	return os.SameFile(ai, bi)
 }
 
 // topology reads the target's container through the mounted System: the System volume alone, or with DATA exactly the
@@ -208,8 +225,20 @@ func (a *assembler) topology(ctx context.Context, data string) (topologyState, e
 		return none, err
 	}
 	system, container := info.Str("DeviceIdentifier"), info.Str("APFSContainerReference")
-	if at := info.Str("MountPoint"); at == "" || !samePath(at, mount) || info.Bool("APFSSnapshot") || system == "" || container == "" {
-		return none, errors.New("System must be its writable volume mount")
+	//just return all fail conditions here
+	if at := info.Str("MountPoint"); at == "" ||
+		!samePath(at, mount) ||
+		info.Bool("APFSSnapshot") ||
+		system == "" ||
+		container == "" {
+		return none, fmt.Errorf(
+			"System must be its writable volume mount: expected_mount=%q actual_mount=%q device=%q container=%q snapshot=%t",
+			mount,
+			at,
+			system,
+			container,
+			info.Bool("APFSSnapshot"),
+		)
 	}
 	listing, err := a.boundContainer(ctx, container)
 	if err != nil {
