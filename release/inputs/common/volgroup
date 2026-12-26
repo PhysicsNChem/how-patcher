@@ -1,3 +1,3 @@
 # src/build volgroup (src/host-tools/pristine-tools/volgroup.c, universal, ad hoc signed; src/outputs.lock): puts System and
 # Data into one volume group for the Go assembler (work/assemble), which diskutil cannot. The kit stages it as pristine/volgroup.
-a407d1fad63f09ccd11a32ec311a5f5b9b30172a8bc36067690d7ee6aa15220b store/artifacts/volgroup-20261209-a99c70f452d5/volgroup
+7f0950624c6e67c083fbac6414acef47af073596566c3819a45351eabffc7700 store/artifacts/volgroup-20261209-a99c70f452d5/volgroup

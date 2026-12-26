@@ -2,4 +2,4 @@
 # r45 (kernel-foundation r45, kernel-fixes build_kernel_repairs at 22029ac1): r44's repairs and IntelCommpage with the
 # APSL 2.0 source notice (NSHumanReadableCopyright) and the licence (Contents/Resources/APPLE_LICENSE) in the kext.
 # config.plist is r44's; the executable is r44's up to its ad hoc signature, which seals the new Info.plist and resource.
-8c430baf52ccff43f9f4bc866a06463e2b145b623f8829729301bf814bd19750 store/artifacts/kernel-repairs-26B131-r45
+2173d33dcab1a69bf7377e418b56d24fc8fbabbb7550851f7bdd800fb123b566 store/artifacts/kernel-repairs-26B131-r45

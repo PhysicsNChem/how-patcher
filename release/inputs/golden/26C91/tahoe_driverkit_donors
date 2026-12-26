@@ -1,4 +1,0 @@
-# Derived for Golden Gate 26B131 with Tahoe 25G342; see the artifact build.json.
-# r15: src/host-tools/tahoe-donors r15 (manifest without times or local paths; cache-images.json names the cache by role); payload identical to the previous row; a fresh store made on another Mac gives the same hash.
-# hash: without build.json  # build records and intermediates: a remake of the same payload matches
-2d8f0993f870a0d6594e1fbd53d8dd045e99911051e79dbf2392614e7764e31f store/artifacts/minimal-driverkit-25G342-26B131-r15

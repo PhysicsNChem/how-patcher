@@ -8,4 +8,4 @@
 # f479d6c7 bytes; only build.json (unit name, source paths) differs.
 # Remade 2026-11-27 by src/build live-text at 73ddd009 (rows live_text_inputs, libhelloblur, metal_llvm): every file of
 # compiler-service/ and framework/ byte for byte.
-62cef40c5388ba91205379799da7bb822b0f584319a2ee1d1cd510e45e9cd3f9 store/artifacts/live-text-26B131-20261127-0360c10e/compiler-service
+979081c9a9d3e03f1583f778421b11996f443176a5cf3dffdc3503ac19f54989 store/artifacts/live-text-26B131-20261127-0360c10e/compiler-service

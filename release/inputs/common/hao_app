@@ -1,2 +1,2 @@
 # The hao app (src/build hao-app, arm64 and x86_64, ad hoc signed; src/outputs.lock): the release's command opens it.
-76e9f78002ef9de2145bfabb48682e358ea2b06faade31e57b181dfac99a6b83 store/artifacts/hao-app-20261209-0b5847ac0c2a/hao-app
+3400720dc3065752f241a42aa6e41e92978e78cc431bf941bc1d3fce89cf75ee store/artifacts/hao-app-20261209-0b5847ac0c2a/hao-app

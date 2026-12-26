@@ -1,6 +1,6 @@
 # hao-patcher
 
-For owners of Ivy Bridge Macs: run **macOS Golden Gate (version 27.2.1)** on it, installed from another Mac over an Ethernet cable or from a USB installer.
+For owners of Ivy Bridge Macs: run **macOS Golden Gate (version 27.3.1)** on it, installed from another Mac over an Ethernet cable or from a USB installer.
 
 Developer preview, for a test Mac only.
 

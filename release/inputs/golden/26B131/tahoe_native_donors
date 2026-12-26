@@ -7,4 +7,4 @@
 # r14: src/host-tools/tahoe-donors r14 (no extraction times, sources by input); payload identical to the previous row (CoreWiFi 7d8694dd, cut by the pinned cache-dylib r3).
 # r15: src/host-tools/tahoe-donors r15 (manifest without times or local paths; cache-images.json names the cache by role); payload identical to the previous row; a fresh store made on another Mac gives the same hash.
 # hash: without build.json  # build records and intermediates: a remake of the same payload matches
-b29646a7bd3ece9ae72213911848a7012f5eae72fa7e05b1c3454c74619b547b store/artifacts/minimal-native-25G342-26B131-corewifi-awdl-r15
+814ec81e4ac9b9ea63f636acad04338b1ab2e798bc62d28ee168b7e1a1b224b6 store/artifacts/minimal-native-25G342-26B131-corewifi-awdl-r15

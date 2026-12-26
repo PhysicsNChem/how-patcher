@@ -1,3 +1,3 @@
 # The quad-runtime worker: src/build quad-runtime (src/workers/quad-runtime), x86_64, ad hoc signed. work/quad runs it for
 # the row metal_quad_runtime_golden_gate: it loads OCLP's 3802 libLLVM.dylib (row oclp_hardware) to assemble the helpers.
-41973cd3d74f0dbf1f4d883971a20bbd847ae7bc5ae6de048830100d1dab18b5 store/artifacts/quad-runtime-20261209-25c85c0fcba3/quad-runtime
+211e623cf68e9ad46c4ae8baf8466668395c010218db02a94261d9a4d96136a1 store/artifacts/quad-runtime-20261209-25c85c0fcba3/quad-runtime

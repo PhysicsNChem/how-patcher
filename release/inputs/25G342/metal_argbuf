@@ -18,4 +18,4 @@
 # ASTC blocks (isASTCPixelFormatsSupported YES); release/build/build argbuf --check at 48e49b8e. iCBE.dylib 8482abb1,
 # libargbuf.dylib bd5c98c0; iCBE-real is the f60029d7 folder's (25ea0603).
 # hash: release-files  (lock.py scope(): the published files plus the made-on-Mac ones, release-classes.json)
-3bfc7972c958c5effda7d50c227dc6d809485ea1285d0b150751014fafc3c952 store/artifacts/metal-argbuf-26B131-20261213-48e49b8e
+a4c785f90b97c7b8fa4a6e78d4330e14f900e913dabf48b730df0248645dac35 store/artifacts/metal-argbuf-26B131-20261213-48e49b8e

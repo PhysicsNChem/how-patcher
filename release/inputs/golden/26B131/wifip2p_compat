@@ -1,4 +1,4 @@
 # WiFiPeerToPeer compatibility dylib made by src/shims/wifip2p/wifip2p (r67; coverage- and method-checked on 26B131,
 # OCLP class methods checked against oclp-methods.txt): AWDLServiceDiscoveryManager add/removeAWDLDiscoveryClient succeed as no-ops
 # (mDNSResponder; Tahoe's makes no such call) and 10 Wi-Fi Aware/UI agent stand-ins.
-20822cf11958a422cc682177bb214410ccd196ad6973a92667d7a04833a7a9e6 store/artifacts/wifip2p-compat-26B131-20261113-20822cf11958/wifip2p_compat.dylib
+3e0d0c919e2b324eba54b8527a25d168e9310eeebefe4c1720614e6d49c30e70 store/artifacts/wifip2p-compat-26B131-20261113-20822cf11958/wifip2p_compat.dylib

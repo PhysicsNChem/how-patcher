@@ -9,4 +9,4 @@
 # 20261201: src/build kernel-repair-binding at f557e537 for kernel_repair_efi r45: payload_files name the kext's
 # new Info.plist, signature and Contents/Resources/APPLE_LICENSE (APSL notice) and r45's build.json; the rest is
 # unchanged (abi_bindings, patch sites).
-968f19186452d8377f6b50221db298f127324aa71c3fb8ff8bc03978c29a1e9c store/artifacts/kernel-repair-binding-20261201-796203b853e0/binding
+4eed1d909373ba16e11f2b5fb7ba7337db8e7a01e56e02909bd62143e453c4c2 store/artifacts/kernel-repair-binding-20261201-796203b853e0/binding

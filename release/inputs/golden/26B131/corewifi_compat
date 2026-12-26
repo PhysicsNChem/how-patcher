@@ -1,3 +1,3 @@
 # CoreWiFi compatibility dylib made by src/shims/corewifi/corewifi (r50; environment, symbol and
 # method coverage checked on 26B131 against the Tahoe CoreWiFi of row tahoe_native_donors).
-ce944f715e31d8eec567f811c2b903be3bdb99b8a870bccb63b5a3b5b67c708b store/artifacts/corewifi-compat-26B131-20261111-ce944f715e31/corewifi_compat.dylib
+c6a1b4647281b98db92333b0842325c1550511b79e7ca68ec23c0fd0b47fa1b3 store/artifacts/corewifi-compat-26B131-20261111-ce944f715e31/corewifi_compat.dylib

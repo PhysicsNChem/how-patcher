@@ -2,4 +2,4 @@
 # hash: without build.json  # build records and intermediates: a remake of the same payload matches
 # Made 2026-12-07 by src/build metallib-repairs at 6f344f87 (tile_memory.py): only VectorKit's default.metallib differs from the row before it; the other ten libraries are byte for byte.
 # Made 2026-12-13 by release/build/build metallib-repairs --check at 48e49b8e: adds the 10 iOSSupport libraries the recipe changes (ARKit, AvatarKit, CinematicUtil, CookingKit, Portrait, TSReading x2, Tungsten, VFX, WeatherUI); the 11 libraries before are byte for byte.
-6b404e24d8afb5f86920b101066ce6af0cc31eda27ea2029f78d6c7a1b1bd17f store/artifacts/metallib-repairs-20261213-b2530a460acf/payload
+67bc6157531035d40e2804e0a1c9a9c12486bc758227355eceea1d4e9287c328 store/artifacts/metallib-repairs-20261213-b2530a460acf/payload

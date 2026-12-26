@@ -1,4 +1,4 @@
 # Derived for Golden Gate 26B131 with Tahoe 25G342; see the artifact build.json.
 # r15: src/host-tools/tahoe-donors r15 (manifest without times or local paths; cache-images.json names the cache by role); payload identical to the previous row; a fresh store made on another Mac gives the same hash.
 # hash: without build.json  # build records and intermediates: a remake of the same payload matches
-e0b2c6cf2180a8614d914114d4413ee4a8e0ebf6b19850a1d01ce922fb0a8595 store/artifacts/minimal-extensions-25G342-26B131-r15
+420ef6b98ee536afa31e50acc1b67a9893397db1a0114b50fe8e1d813641c3cf store/artifacts/minimal-extensions-25G342-26B131-r15

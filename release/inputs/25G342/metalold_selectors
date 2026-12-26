@@ -3,4 +3,4 @@
 # 20261213 (48e49b8e): Swift's async command-buffer waits answered on MetalOld's command buffers (only the wrapper's
 # stubs replaced; each wait on a serial queue of its own). release/build/build metalold-selectors --check --artifact.
 # hash: release-files  (lock.py scope(): the published files plus the made-on-Mac ones, release-classes.json)
-877010266696cce1c44f1afd59f287f7c9a3fe491f9032d4f30b58df45058d4f store/artifacts/metalold-selectors-20261213-ea399bf3959b
+6f825be27c403ba2640f264bccc9f2dde1d2f66fa2fd39058a19cabba5ce618a store/artifacts/metalold-selectors-20261213-ea399bf3959b

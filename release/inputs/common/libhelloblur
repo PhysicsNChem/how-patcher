@@ -1,4 +1,4 @@
 # libhelloblur.dylib, the hello-animation blur helper that golden-gate-hello installs: built by
 # src/build helloblur with Xcode 27.2 (27B52) and its macOS SDK 27.2; the same command gives these
 # bytes. Code identical to the earlier d471519b (CLT SDK 26.5); only SDK/linker stamps, UUID and signature differ.
-9c273f39a1429a1ef02ae5cae74ba97df73027c91c8eecb99924ba0107adae72 store/artifacts/libhelloblur-9c273f39/libhelloblur.dylib
+e888b43ffcac53ace8dbafd899512842d8dca785e0edf464d25f4bcd3bab5e15 store/artifacts/libhelloblur-9c273f39/libhelloblur.dylib

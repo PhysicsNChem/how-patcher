@@ -377,7 +377,12 @@ def main():
     kdk = None
     if a.kdk:
         kdk = kdk_identity(a.kdk); kdk['sha256'] = sha(a.kdk)
-        ok = kdk.get('build') == build
+        # Port forward from the latest KDK at or below the installer's build
+        # (e.g. 25G342 serves 25G450), never from a newer one.
+        def build_key(b):
+            nums = [int(x) for x in re.findall(r'\d+', b or '')]
+            return tuple(nums[:2])
+        ok = 'build' in kdk and build_key(kdk['build']) <= build_key(build)
         note('Kernel Debug Kit', 'KDK for %s' % build, ok, True,
              'KDK %s' % kdk.get('build') if 'build' in kdk else kdk.get('error', ''))
 

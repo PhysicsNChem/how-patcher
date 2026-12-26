@@ -2,4 +2,4 @@
 # r16: src/host-tools/tahoe-donors r16 (no host attributes such as com.apple.provenance in the manifest); payload identical.
 # r14: src/host-tools/tahoe-donors r14 (no extraction times, sources by input); payload identical to the previous row.
 # hash: without build.json  # build records and intermediates: a remake of the same payload matches
-7e0517e90b972d1d60267359901092082cf43e53e4e54ac07c27b30fb6e330a8 store/artifacts/minimal-recovery-25G342-26B131-r16
+9b5a6aa3e59d523071d7edee08ce5facc08e9b95fa1a24a6c4778ba2c1ec1043 store/artifacts/minimal-recovery-25G342-26B131-r16
